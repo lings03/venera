@@ -1,0 +1,33 @@
+<resources>
+    <string name="collections_title">Collections</string>
+    <string name="collection_create">Create collection</string>
+    <string name="collection_name">Collection name</string>
+    <string name="collection_edit">Edit collection</string>
+    <string name="collection_empty">No works yet</string>
+    <string name="collections_empty">Read works from different sources in one sequence</string>
+    <string name="collection_add_member">Add a work</string>
+    <string name="collection_add_to">Add to collection</string>
+    <string name="collection_member_label">Label (optional)</string>
+    <string name="collection_move_up">Move up</string>
+    <string name="collection_move_down">Move down</string>
+    <string name="collection_remove">Remove</string>
+    <string name="collection_remove_hint">The original work, progress and downloads stay.</string>
+    <string name="collection_delete">Delete collection</string>
+    <string name="collection_delete_hint">Original comics, downloads and progress stay.</string>
+    <string name="collection_unavailable">Collection was deleted or is unavailable</string>
+    <string name="collection_save_failed">Could not save. Your draft is still here; try again.</string>
+    <string name="collection_conflict">Changed elsewhere. Reopen to get the latest version.</string>
+    <string name="collection_already_member">Added</string>
+    <string name="collection_members">Members · %1$d</string>
+    <string name="collection_original">Open original work</string>
+    <string name="collection_available">Available</string>
+    <string name="collection_offline">Downloaded</string>
+    <string name="collection_member_unavailable">Unavailable</string>
+    <string name="collection_member_loading">Not loaded</string>
+    <string name="collection_download_hint">Downloads go under each original work; downloaded chapters are reused.</string>
+    <string name="collection_download_title">Download original works</string>
+    <string name="collection_download_result">Queued: %1$d · Already on device: %2$d · Failed: %3$d</string>
+    <string name="collection_choose_chapter">Choose another chapter</string>
+    <string name="collection_missing_chapter">This chapter left the collection. Choose another.</string>
+    <string name="collection_local_members">On this device</string>
+</resources>

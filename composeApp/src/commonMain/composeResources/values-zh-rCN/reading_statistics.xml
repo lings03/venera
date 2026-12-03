@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="reading_statistics">阅读统计</string>
+  <string name="reading_stats_week">周</string>
+  <string name="reading_stats_month">月</string>
+  <string name="reading_stats_year">年</string>
+  <string name="reading_stats_total">总时长</string>
+  <string name="reading_stats_paused">已暂停记录</string>
+  <string name="reading_stats_streak">连续天数</string>
+  <string name="reading_stats_comics">漫画</string>
+  <string name="reading_stats_daily_average">日均</string>
+  <string name="reading_stats_ranking">最常读</string>
+  <string name="reading_stats_empty">还没有阅读记录</string>
+  <string name="reading_stats_range_empty">这段时间没有阅读</string>
+  <string name="reading_stats_pause">暂停记录</string>
+  <string name="reading_stats_resume">继续记录</string>
+  <string name="reading_stats_clear">清除统计</string>
+  <string name="reading_stats_clear_message">所有阅读时长都会删除，已同步的设备也会删除，无法恢复。</string>
+  <string name="reading_stats_record">记录阅读时长</string>
+  <string name="reading_stats_view">查看统计</string>
+  <string name="reading_stats_less">少</string>
+  <string name="reading_stats_more">多</string>
+  <string name="reading_stats_weekdays">一,二,三,四,五,六,日</string>
+  <string name="reading_stats_months">1月,2月,3月,4月,5月,6月,7月,8月,9月,10月,11月,12月</string>
+  <string name="reading_duration_hours_minutes">%1$s 小时 %2$s 分</string>
+  <string name="reading_duration_hours">%1$s 小时</string>
+  <string name="reading_duration_minutes">%1$s 分</string>
+  <string name="reading_duration_under_minute">不到 1 分钟</string>
+  <string name="reading_stats_day_format">%1$s%2$s日</string>
+  <string name="reading_stats_month_year_format">%1$s年%2$s</string>
+</resources>

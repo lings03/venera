@@ -1,0 +1,42 @@
+# Gradle and Kotlin
+.gradle/
+gradle/gradle-daemon-jvm.properties
+.kotlin/
+.dart_tool/
+**/build/
+build/
+
+# Local environment
+local.properties
+key.properties
+*.jks
+*.keystore
+
+# IntelliJ IDEA and editors
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+*.swp
+
+# Operating systems
+.DS_Store
+Thumbs.db
+
+# Generated packages and diagnostics
+*.class
+*.hprof
+*.log
+*.pyc
+captures/
+
+# Local migration work
+migrate_working_dir/
+.worktrees/
+.claude/settings.local.json
+
+# Keep the Gradle wrapper in version control.
+!gradlew
+!gradlew.bat
+!gradle/wrapper/gradle-wrapper.jar

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="follow_scope_choose_folders">Folders to follow</string>
+    <string name="follow_scope_all_folders">All folders</string>
+    <string name="follow_scope_all_folders_hint">Includes future folders</string>
+    <string name="follow_scope_empty_selection">Choose at least one</string>
+    <string name="follow_scope_interval">Automatic check</string>
+    <string name="follow_scope_interval_hours">Every %1$d hours</string>
+    <string name="follow_scope_schedule_hint">Checks run while the app is open. A comic in several folders is checked once.</string>
+    <string name="follow_scope_selected_count">%1$d folders</string>
+    <string name="follow_scope_removed_copies">Removed from %1$d followed folders</string>
+    <string name="follow_scope_save_failed">Could not save. Try again.</string>
+    <string name="follow_scope_no_comics">No comics in followed folders</string>
+    <string name="follow_scope_rename_recovery_needed">Renamed, but settings could not be updated. Check followed and default folders.</string>
+</resources>

@@ -1,0 +1,62 @@
+CREATE TABLE local_comic (
+    comic_id TEXT NOT NULL,
+    source_key TEXT NOT NULL DEFAULT 'local',
+    title TEXT NOT NULL,
+    subtitle TEXT NOT NULL,
+    tags_json TEXT NOT NULL,
+    directory TEXT NOT NULL,
+    chapters_json TEXT NOT NULL,
+    cover TEXT NOT NULL,
+    comic_type INTEGER NOT NULL,
+    downloaded_chapters_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (comic_id, source_key)
+);
+
+selectLocalComics:
+SELECT *
+FROM local_comic
+ORDER BY created_at DESC;
+
+selectRecentLocalComics:
+SELECT *
+FROM local_comic
+ORDER BY created_at DESC
+LIMIT ?;
+
+countLocalComics:
+SELECT COUNT(*)
+FROM local_comic;
+
+selectLocalComicsByTitle:
+SELECT *
+FROM local_comic
+WHERE title LIKE '%' || ? || '%'
+   OR subtitle LIKE '%' || ? || '%'
+   OR tags_json LIKE '%' || ? || '%'
+ORDER BY created_at DESC;
+
+selectLocalComic:
+SELECT *
+FROM local_comic
+WHERE comic_id = ? AND source_key = ?;
+
+upsertLocalComic:
+INSERT OR REPLACE INTO local_comic(
+    comic_id,
+    source_key,
+    title,
+    subtitle,
+    tags_json,
+    directory,
+    chapters_json,
+    cover,
+    comic_type,
+    downloaded_chapters_json,
+    created_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteLocalComic:
+DELETE FROM local_comic
+WHERE comic_id = ? AND source_key = ?;

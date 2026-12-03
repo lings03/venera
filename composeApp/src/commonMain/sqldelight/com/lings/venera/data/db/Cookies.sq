@@ -1,0 +1,45 @@
+CREATE TABLE cookie (
+    name TEXT NOT NULL,
+    value TEXT NOT NULL,
+    encoding TEXT NOT NULL DEFAULT 'URI_ENCODING',
+    domain TEXT NOT NULL,
+    path TEXT NOT NULL DEFAULT '/',
+    expires_at INTEGER,
+    secure INTEGER NOT NULL DEFAULT 0,
+    http_only INTEGER NOT NULL DEFAULT 0,
+    host_only INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (name, domain, path)
+);
+
+selectCookies:
+SELECT *
+FROM cookie;
+
+upsertCookie:
+INSERT OR REPLACE INTO cookie(
+    name,
+    value,
+    encoding,
+    domain,
+    path,
+    expires_at,
+    secure,
+    http_only,
+    host_only
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteCookie:
+DELETE FROM cookie
+WHERE name = ? AND domain = ? AND path = ?;
+
+deleteCookiesForDomain:
+DELETE FROM cookie
+WHERE domain = ? OR ? LIKE '%.' || domain;
+
+deleteExpiredCookies:
+DELETE FROM cookie
+WHERE expires_at IS NOT NULL AND expires_at <= ?;
+
+clearCookies:
+DELETE FROM cookie;

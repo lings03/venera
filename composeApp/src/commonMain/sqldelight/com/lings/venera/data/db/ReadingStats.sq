@@ -1,0 +1,51 @@
+-- Active reading time per local day and comic. Rows are added to in coarse batches while the
+-- reader is in the foreground and in use.
+CREATE TABLE reading_stat (
+    day TEXT NOT NULL,
+    comic_id TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    title TEXT NOT NULL,
+    cover TEXT NOT NULL DEFAULT '',
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    pages_read INTEGER NOT NULL DEFAULT 0,
+    last_read_time INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, comic_id, source_key)
+);
+
+selectAllReadingStats:
+SELECT *
+FROM reading_stat
+ORDER BY day, source_key, comic_id;
+
+-- Android 10 ships SQLite 3.22, which has no ON CONFLICT DO UPDATE. An upsert is this insert
+-- followed by one of the updates below, inside a transaction.
+insertReadingStatIfMissing:
+INSERT OR IGNORE INTO reading_stat(day, comic_id, source_key, title, cover)
+VALUES (?, ?, ?, ?, ?);
+
+addReadingTime:
+UPDATE reading_stat
+SET title = :title,
+    cover = COALESCE(NULLIF(:cover, ''), cover),
+    duration_ms = duration_ms + :durationMs,
+    pages_read = pages_read + :pagesRead,
+    last_read_time = MAX(last_read_time, :lastReadTime)
+WHERE day = :day AND comic_id = :comicId AND source_key = :sourceKey;
+
+-- Merging another device's copy of a row: both devices may hold the same session, so the larger
+-- value wins instead of the sum.
+mergeReadingStat:
+UPDATE reading_stat
+SET title = CASE WHEN :lastReadTime > last_read_time THEN :title ELSE title END,
+    cover = CASE WHEN :lastReadTime > last_read_time AND :cover <> '' THEN :cover ELSE cover END,
+    duration_ms = MAX(duration_ms, :durationMs),
+    pages_read = MAX(pages_read, :pagesRead),
+    last_read_time = MAX(last_read_time, :lastReadTime)
+WHERE day = :day AND comic_id = :comicId AND source_key = :sourceKey;
+
+clearReadingStats:
+DELETE FROM reading_stat;
+
+deleteReadingStatsReadUntil:
+DELETE FROM reading_stat
+WHERE last_read_time <= ?;

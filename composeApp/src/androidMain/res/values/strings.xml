@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="download_channel_name">Downloads</string>
+  <string name="download_channel_description">Background comic downloads</string>
+  <string name="download_preparing">Preparing</string>
+    <string name="follow_updates_channel_name">Update checks</string>
+    <string name="follow_updates_title">Checking followed comics</string>
+    <string name="follow_updates_preparing">Preparing update check…</string>
+    <string name="follow_updates_progress">Checked %1$d/%2$d comics</string>
+    <string name="follow_updates_cancelling">Stopping update check…</string>
+    <string name="follow_updates_complete">Checked %1$d · Updated %2$d · Failed %3$d</string>
+    <string name="follow_updates_cancelled">Update check cancelled</string>
+    <string name="follow_updates_failed">Update check failed. Open the app for details.</string>
+    <string name="follow_updates_cancel">Cancel</string>
+    <string name="follow_updates_timeout">Android stopped the update check after its background time limit.</string>
+    <string name="follow_updates_interrupted">The update service was interrupted.</string>
+    <string name="follow_updates_start_failed">Android could not start the update check. Please try again.</string>
+</resources>

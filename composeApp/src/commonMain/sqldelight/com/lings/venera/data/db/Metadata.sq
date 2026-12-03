@@ -1,0 +1,18 @@
+CREATE TABLE metadata (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+selectMetadata:
+SELECT value
+FROM metadata
+WHERE key = ?;
+
+upsertMetadata:
+INSERT OR REPLACE INTO metadata(key, value)
+VALUES (?, ?);
+
+deleteMetadata:
+DELETE FROM metadata
+WHERE key = ?;
+

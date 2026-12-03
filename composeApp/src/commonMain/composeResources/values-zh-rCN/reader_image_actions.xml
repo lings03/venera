@@ -1,0 +1,4 @@
+<resources>
+    <string name="reader_image_choose">选择图片</string>
+    <string name="reader_image_page">第 %1$d 页</string>
+</resources>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="reading_statistics">Reading stats</string>
+  <string name="reading_stats_week">Week</string>
+  <string name="reading_stats_month">Month</string>
+  <string name="reading_stats_year">Year</string>
+  <string name="reading_stats_total">Total</string>
+  <string name="reading_stats_paused">Paused</string>
+  <string name="reading_stats_streak">Day streak</string>
+  <string name="reading_stats_comics">Comics</string>
+  <string name="reading_stats_daily_average">Daily average</string>
+  <string name="reading_stats_ranking">Most read</string>
+  <string name="reading_stats_empty">No reading yet</string>
+  <string name="reading_stats_range_empty">No reading in this period</string>
+  <string name="reading_stats_pause">Pause tracking</string>
+  <string name="reading_stats_resume">Resume tracking</string>
+  <string name="reading_stats_clear">Clear statistics</string>
+  <string name="reading_stats_clear_message">All reading time is deleted, also on synced devices. This cannot be undone.</string>
+  <string name="reading_stats_record">Record reading time</string>
+  <string name="reading_stats_view">View statistics</string>
+  <string name="reading_stats_less">Less</string>
+  <string name="reading_stats_more">More</string>
+  <string name="reading_stats_weekdays">M,T,W,T,F,S,S</string>
+  <string name="reading_stats_months">Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec</string>
+  <string name="reading_duration_hours_minutes">%1$s h %2$s min</string>
+  <string name="reading_duration_hours">%1$s h</string>
+  <string name="reading_duration_minutes">%1$s min</string>
+  <string name="reading_duration_under_minute">Under 1 min</string>
+  <string name="reading_stats_day_format">%1$s %2$s</string>
+  <string name="reading_stats_month_year_format">%2$s %1$s</string>
+</resources>

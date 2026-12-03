@@ -1,0 +1,56 @@
+CREATE TABLE image_favorite (
+    comic_id TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    title TEXT NOT NULL,
+    subtitle TEXT,
+    author TEXT,
+    tags_json TEXT NOT NULL,
+    translated_tags TEXT,
+    created_at INTEGER NOT NULL,
+    max_page INTEGER,
+    chapters_json TEXT NOT NULL,
+    other_json TEXT NOT NULL,
+    PRIMARY KEY (comic_id, source_key)
+);
+
+selectImageFavorites:
+SELECT *
+FROM image_favorite
+ORDER BY created_at DESC;
+
+countImageFavorites:
+SELECT COUNT(*)
+FROM image_favorite;
+
+selectImageFavoriteHomeStatistics:
+SELECT title, author, tags_json, chapters_json
+FROM image_favorite
+ORDER BY created_at DESC;
+
+selectImageFavorite:
+SELECT *
+FROM image_favorite
+WHERE comic_id = ? AND source_key = ?;
+
+upsertImageFavorite:
+INSERT OR REPLACE INTO image_favorite(
+    comic_id,
+    source_key,
+    title,
+    subtitle,
+    author,
+    tags_json,
+    translated_tags,
+    created_at,
+    max_page,
+    chapters_json,
+    other_json
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteImageFavorite:
+DELETE FROM image_favorite
+WHERE comic_id = ? AND source_key = ?;
+
+clearImageFavorites:
+DELETE FROM image_favorite;

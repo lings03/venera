@@ -1,0 +1,15 @@
+<resources>
+  <string name="follow_check_title">漫畫更新檢查</string>
+  <string name="follow_check_background">背景繼續</string>
+  <string name="follow_check_close">關閉</string>
+  <string name="follow_check_progress">已檢查 %1$d / %2$d</string>
+  <string name="follow_check_cancelled">已取消檢查，已完成的結果已保留</string>
+  <string name="follow_check_cancelling">正在取消…</string>
+  <string name="follow_check_failed">檢查失敗：%1$s</string>
+  <string name="follow_check_notifications_off">通知未開啟</string>
+  <string name="follow_check_notifications_hint">不影響檢查，點此開啟通知列進度</string>
+  <string name="follow_check_live_updates_off">開啟即時通知</string>
+  <string name="follow_check_live_updates_hint">在狀態列和鎖定畫面查看即時進度</string>
+  <string name="follow_check_enable_notifications">通知設定</string>
+  <string name="follow_check_view_progress">檢查更新進度</string>
+</resources>

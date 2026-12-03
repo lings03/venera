@@ -1,0 +1,22 @@
+<resources>
+    <string name="same_work_title">Other sources</string>
+    <string name="same_work_empty">Not linked</string>
+    <string name="same_work_count">%1$d linked</string>
+    <string name="same_work_find">Find on other sources</string>
+    <string name="same_work_query">Title or keywords</string>
+    <string name="same_work_no_sources">Needs another source with search.</string>
+    <string name="same_work_searching">Searching…</string>
+    <string name="same_work_more">Load more</string>
+    <string name="same_work_confirm_title">Link these works?</string>
+    <string name="same_work_confirm">Confirm link</string>
+    <string name="same_work_confirm_hint">Confirm these are the same work. Progress, favorites and downloads are not copied.</string>
+    <string name="same_work_unlink_title">Unlink these works?</string>
+    <string name="same_work_unlink">Unlink</string>
+    <string name="same_work_unlink_hint">Only this pair is removed.</string>
+    <string name="same_work_unavailable">Source unavailable. The confirmed link is kept.</string>
+    <string name="same_work_stale">This source changed. Search again.</string>
+    <string name="same_work_save_failed">Could not save. Your confirmation is still here; try again.</string>
+    <string name="same_work_search_failed">Search failed. Try again.</string>
+    <string name="same_work_already_linked">Already linked</string>
+    <string name="same_work_label">Also on</string>
+</resources>

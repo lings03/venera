@@ -1,0 +1,24 @@
+<resources>
+  <string name="special_settings">Special settings</string>
+  <string name="manage_special_settings_summary">Per-comic and per-source settings</string>
+  <string name="special_settings_scope">Settings scope</string>
+  <string name="special_settings_priority">Priority: comic, comic source, device, general. When off, changes save to the next enabled level.</string>
+  <string name="enable_source_specific_settings">Enable special settings for this comic source</string>
+  <string name="use_independent_reader_settings_for_this_source">Use these reader settings for all comics from this source</string>
+  <string name="clear_specific_reader_settings_for_this_source">Clear special reader settings for this comic source</string>
+  <string name="enable_special_settings">Enable special settings</string>
+  <string name="no_special_settings">No special settings yet</string>
+  <string name="no_special_settings_hint">In the reader, open settings and choose Comic or Comic Source.</string>
+  <string name="clear_special_settings_confirmation">Clear special settings for “%1$s”? Inherited settings will apply.</string>
+  <string name="reader_image_save_directory">Default image save location</string>
+  <string name="reader_image_save_directory_unset">Not set · Choose a default location the first time you save</string>
+  <string name="reader_image_save_directory_hint">Tap Save Image to use this location; long press to choose another.</string>
+  <string name="reader_image_save_long_press">Long press to choose a location</string>
+  <string name="reader_image_save_once">Choose a location for this save</string>
+  <string name="reader_image_save_failed">Could not save. Long press Save Image to pick another location.</string>
+  <string name="history_retention_delete_confirmation">History older than %1$d days will be deleted immediately. Continue?</string>
+  <string name="invalid_dns_override_line">DNS override line %1$d is invalid or duplicated. Use one host=address entry per line. Nothing was saved.</string>
+  <string name="settings_operation_failed">Could not save the setting. Try again.</string>
+  <string name="backup_import_replace_confirmation">Restore %1$s? This replaces current settings, accounts, sources, favorites, history and databases. Export a backup first if you want to keep them.</string>
+  <string name="backup_import_merge_confirmation">Import %1$s? Favorites, history and image favorites will be added to the current data.</string>
+</resources>

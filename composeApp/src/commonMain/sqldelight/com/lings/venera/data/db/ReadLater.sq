@@ -1,0 +1,40 @@
+CREATE TABLE read_later (
+    comic_id TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    title TEXT NOT NULL,
+    subtitle TEXT,
+    cover TEXT NOT NULL,
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (comic_id, source_key)
+);
+
+selectReadLaterItems:
+SELECT *
+FROM read_later
+ORDER BY added_at DESC;
+
+selectRecentReadLaterItems:
+SELECT *
+FROM read_later
+ORDER BY added_at DESC
+LIMIT ?;
+
+countReadLaterItems:
+SELECT COUNT(*)
+FROM read_later;
+
+selectReadLaterItem:
+SELECT *
+FROM read_later
+WHERE comic_id = ? AND source_key = ?;
+
+upsertReadLaterItem:
+INSERT OR REPLACE INTO read_later(comic_id, source_key, title, subtitle, cover, added_at)
+VALUES (?, ?, ?, ?, ?, ?);
+
+deleteReadLaterItem:
+DELETE FROM read_later
+WHERE comic_id = ? AND source_key = ?;
+
+clearReadLaterItems:
+DELETE FROM read_later;

@@ -1,0 +1,34 @@
+<resources>
+  <string name="source_repositories">倉庫</string>
+  <string name="source_repositories_hint">綁定後，漫畫源只從指定倉庫更新</string>
+  <string name="source_repositories_empty">暫無漫畫源倉庫</string>
+  <string name="source_repository_add">新增倉庫</string>
+  <string name="source_repository_edit">編輯倉庫</string>
+  <string name="source_repository_name">倉庫名稱</string>
+  <string name="source_repository_index_url">索引網址</string>
+  <string name="source_repository_script_url">腳本網址</string>
+  <string name="source_repository_enable">啟用倉庫 · %1$s</string>
+  <string name="source_repository_sources_count">%1$d 個漫畫源</string>
+  <string name="source_repository_remove">移除倉庫</string>
+  <string name="source_repository_remove_warning">移除「%1$s」？已安裝的漫畫源和資料會保留，但重新綁定前無法更新。</string>
+  <string name="source_repository_change_url">變更倉庫網址？</string>
+  <string name="source_repository_change_url_warning">現有綁定不會跟隨新網址，需逐一重新綁定才能更新。</string>
+  <string name="source_binding_pin">綁定</string>
+  <string name="source_binding_change">更改</string>
+  <string name="source_binding_choose">為 %1$s 選擇來源</string>
+  <string name="source_binding_confirm">綁定 %1$s？</string>
+  <string name="source_binding_choose_another">選擇其他來源</string>
+  <string name="source_binding_current">目前綁定</string>
+  <string name="source_binding_repository">倉庫：%1$s</string>
+  <string name="source_binding_bound">已固定更新來源</string>
+  <string name="source_binding_unbound">未綁定倉庫</string>
+  <string name="source_binding_invalid">綁定無效，已暫停更新</string>
+  <string name="source_binding_disconnected">倉庫已斷開</string>
+  <string name="source_binding_offline">倉庫不可用</string>
+  <string name="source_binding_warning">今後從此倉庫和網址更新？已安裝的指令碼和資料不變。</string>
+  <string name="source_binding_no_candidates">已啟用的倉庫裡沒有這個漫畫源</string>
+  <string name="source_binding_stale">來源已變化，請重新整理後重選</string>
+  <string name="source_binding_missing">目錄中已無此指令碼，已暫停更新</string>
+  <string name="source_binding_not_checked">尚未檢查目錄</string>
+  <string name="source_binding_row">更新來源</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="sync_exclusions_title">仅保留在本机</string>
+  <string name="sync_exclusions_summary">选中的类别不上传，也不被同步覆盖。WebDAV 和安全设置始终不同步</string>
+  <string name="sync_exclusions_entry_summary">选择不参与同步的内容</string>
+  <string name="sync_exclusions_appearance">外观</string>
+  <string name="sync_exclusions_appearance_summary">主题、语言、漫画展示</string>
+  <string name="sync_exclusions_reading">阅读</string>
+  <string name="sync_exclusions_reading_summary">布局、手势、图片、评论</string>
+  <string name="sync_exclusions_downloads">下载与存储</string>
+  <string name="sync_exclusions_downloads_summary">线程、缓存上限、保存位置</string>
+  <string name="sync_exclusions_network">网络</string>
+  <string name="sync_exclusions_network_summary">DNS、SNI、证书</string>
+  <string name="sync_exclusions_browsing">浏览与过滤</string>
+  <string name="sync_exclusions_browsing_summary">发现页、搜索源、屏蔽词</string>
+  <string name="sync_exclusions_favorites">收藏偏好</string>
+  <string name="sync_exclusions_favorites_summary">收藏行为、追更设置</string>
+  <string name="sync_exclusions_reading_statistics">阅读统计</string>
+  <string name="sync_exclusions_reading_statistics_summary">阅读时长、记录开关</string>
+  <string name="sync_exclusions_search_history">搜索历史</string>
+  <string name="sync_exclusions_search_history_summary">不上传，也不被覆盖</string>
+  <string name="sync_exclusions_partial">已排除 %1$d/%2$d 项</string>
+  <string name="sync_exclusions_save_failed">保存失败，设置未变</string>
+  <string name="sync_exclusions_legacy_archive">旧版同步数据无法保留排除项，请先从另一台设备上传</string>
+  <string name="sync_exclusions_restart_first">请先重启应用完成恢复</string>
+  <string name="sync_exclusions_wait_sync">请等待同步完成</string>
+</resources>

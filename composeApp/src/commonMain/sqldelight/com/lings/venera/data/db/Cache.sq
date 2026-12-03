@@ -1,0 +1,53 @@
+CREATE TABLE cache_entry (
+    cache_key TEXT NOT NULL PRIMARY KEY,
+    directory TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    type TEXT,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    last_access_at INTEGER NOT NULL
+);
+
+selectCacheEntry:
+SELECT *
+FROM cache_entry
+WHERE cache_key = ?;
+
+selectCacheEntriesOldestFirst:
+SELECT *
+FROM cache_entry
+ORDER BY last_access_at ASC;
+
+sumCacheSize:
+SELECT IFNULL(SUM(size_bytes), 0)
+FROM cache_entry;
+
+upsertCacheEntry:
+INSERT OR REPLACE INTO cache_entry(
+    cache_key,
+    directory,
+    file_name,
+    expires_at,
+    type,
+    size_bytes,
+    last_access_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+touchCacheEntry:
+UPDATE cache_entry
+SET last_access_at = ?,
+    expires_at = MAX(expires_at, ?)
+WHERE cache_key = ?;
+
+deleteCacheEntry:
+DELETE FROM cache_entry
+WHERE cache_key = ?;
+
+deleteExpiredCacheEntries:
+DELETE FROM cache_entry
+WHERE expires_at <= ?;
+
+clearCacheEntries:
+DELETE FROM cache_entry;
+

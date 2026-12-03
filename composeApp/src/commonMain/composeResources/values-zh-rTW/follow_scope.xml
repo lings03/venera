@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="follow_scope_choose_folders">追更範圍</string>
+    <string name="follow_scope_all_folders">全部資料夾</string>
+    <string name="follow_scope_all_folders_hint">包含以後新增的</string>
+    <string name="follow_scope_empty_selection">至少選一個</string>
+    <string name="follow_scope_interval">自動檢查</string>
+    <string name="follow_scope_interval_hours">每 %1$d 小時</string>
+    <string name="follow_scope_schedule_hint">應用程式開啟時按間隔檢查，同一漫畫只查一次</string>
+    <string name="follow_scope_selected_count">%1$d 個資料夾</string>
+    <string name="follow_scope_removed_copies">已從 %1$d 個追更資料夾移除</string>
+    <string name="follow_scope_save_failed">儲存失敗，請重試</string>
+    <string name="follow_scope_no_comics">追更的資料夾裡沒有漫畫</string>
+    <string name="follow_scope_rename_recovery_needed">資料夾已重新命名，但設定未能更新，請檢查追更範圍和預設資料夾</string>
+</resources>

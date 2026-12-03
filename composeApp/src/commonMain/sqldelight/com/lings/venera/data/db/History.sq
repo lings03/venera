@@ -1,0 +1,89 @@
+CREATE TABLE history (
+    comic_id TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    title TEXT NOT NULL,
+    subtitle TEXT,
+    cover TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    chapter_index INTEGER NOT NULL DEFAULT 0,
+    page_index INTEGER NOT NULL DEFAULT 0,
+    chapter_id TEXT,
+    read_chapter_ids_json TEXT NOT NULL DEFAULT '[]',
+    max_page INTEGER,
+    chapter_group INTEGER,
+    PRIMARY KEY (comic_id, source_key)
+);
+
+selectHistory:
+SELECT *
+FROM history
+WHERE comic_id = ? AND source_key = ?;
+
+selectHistories:
+SELECT *
+FROM history
+ORDER BY updated_at DESC
+LIMIT ? OFFSET ?;
+
+selectHistoriesForFavoriteFolder:
+SELECT history.*
+FROM history
+INNER JOIN favorite_item
+    ON favorite_item.comic_id = history.comic_id
+    AND favorite_item.source_key = history.source_key
+WHERE favorite_item.folder_name = ?
+ORDER BY history.updated_at DESC;
+
+selectHistoriesForAllFavorites:
+SELECT history.*
+FROM history
+WHERE EXISTS (
+    SELECT 1
+    FROM favorite_item
+    WHERE favorite_item.comic_id = history.comic_id
+      AND favorite_item.source_key = history.source_key
+)
+ORDER BY history.updated_at DESC;
+
+countHistories:
+SELECT COUNT(*)
+FROM history;
+
+upsertHistory:
+INSERT OR REPLACE INTO history(
+    comic_id,
+    source_key,
+    title,
+    subtitle,
+    cover,
+    updated_at,
+    chapter_index,
+    page_index,
+    chapter_id,
+    read_chapter_ids_json,
+    max_page,
+    chapter_group
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateHistoryProgress:
+UPDATE history
+SET updated_at = ?,
+    chapter_index = ?,
+    page_index = ?,
+    chapter_id = ?,
+    read_chapter_ids_json = ?,
+    max_page = ?,
+    chapter_group = ?
+WHERE comic_id = ? AND source_key = ?;
+
+deleteHistory:
+DELETE FROM history
+WHERE comic_id = ? AND source_key = ?;
+
+deleteHistoriesBefore:
+DELETE FROM history
+WHERE updated_at < ?;
+
+clearHistories:
+DELETE FROM history;

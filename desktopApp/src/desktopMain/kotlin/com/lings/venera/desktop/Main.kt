@@ -1,0 +1,589 @@
+package com.lings.venera.desktop
+
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.awt.SwingWindow
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowDecoration
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import com.lings.venera.AppContainer
+import com.lings.venera.AppStartupState
+import com.lings.venera.VeneraApp
+import com.lings.venera.core.AppLogger
+import com.lings.venera.core.AppResult
+import com.lings.venera.data.FollowUpdateProgress
+import com.lings.venera.data.FollowUpdatesReport
+import com.lings.venera.generated.resources.Res
+import com.lings.venera.generated.resources.app_icon
+import com.lings.venera.platform.DesktopPlatformServices
+import com.lings.venera.ui.configureDesktopTextRendering
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.jetbrains.compose.resources.painterResource
+import java.awt.Dimension
+import java.awt.Frame
+import java.awt.GraphicsEnvironment
+import java.awt.Rectangle
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import javax.swing.Timer
+import kotlin.system.exitProcess
+
+fun main(args: Array<String>) {
+    if ("--headless" in args) {
+        exitProcess(runBlocking { runHeadless(args.toList()) })
+    }
+    launchDesktop(args.toList())
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+private fun launchDesktop(initialLinks: List<String>) =
+    application {
+        val platformServices = androidx.compose.runtime.remember { DesktopPlatformServices(initialLinks) }
+        var shutdownRequested by remember { mutableStateOf(false) }
+        val savedWindow =
+            androidx.compose.runtime.remember(platformServices) {
+                loadWindowPlacement(platformServices.paths.dataDirectory.toString())
+            }
+        val windowState =
+            rememberWindowState(
+                placement =
+                    if (savedWindow?.maximized == true) {
+                        WindowPlacement.Maximized
+                    } else {
+                        WindowPlacement.Floating
+                    },
+                position =
+                    savedWindow
+                        ?.takeIf(SavedWindowPlacement::isVisibleOnAnyScreen)
+                        ?.let { value -> WindowPosition.Absolute(value.x.dp, value.y.dp) }
+                        ?: WindowPosition.Aligned(Alignment.Center),
+                size =
+                    savedWindow
+                        ?.let { value -> DpSize(value.width.coerceAtLeast(500).dp, value.height.coerceAtLeast(600).dp) }
+                        ?: DpSize(width = 1_080.dp, height = 760.dp),
+            )
+        val hostPlatform = remember { DesktopHostPlatform.current }
+        // Windows uses Compose's undecorated window on any JVM; Win32 supplies its backdrop.
+        val macFullSizeContent = hostPlatform == DesktopHostPlatform.MacOS
+        val systemBackdropController =
+            remember(hostPlatform) {
+                DesktopSystemBackdropController(
+                    platform = hostPlatform,
+                    enabled = hostPlatform != DesktopHostPlatform.Other,
+                )
+            }
+        SwingWindow(
+            onCloseRequest = { shutdownRequested = true },
+            state = windowState,
+            title = "Venera",
+            icon = painterResource(Res.drawable.app_icon),
+            decoration =
+                if (macFullSizeContent) {
+                    WindowDecoration.SystemDefault
+                } else {
+                    WindowDecoration.Undecorated()
+                },
+            transparent = !macFullSizeContent,
+            init = { window ->
+                configureDesktopTextRendering(window)
+                configureMacFullSizeContent(window)
+                systemBackdropController.install(window)
+            },
+        ) {
+            window.minimumSize = Dimension(500, 600)
+            DisposableEffect(window, systemBackdropController) {
+                onDispose {
+                    systemBackdropController.detach(window)
+                }
+            }
+            DisposableEffect(window, platformServices) {
+                var normalBounds =
+                    savedWindow
+                        ?.takeIf(SavedWindowPlacement::isVisibleOnAnyScreen)
+                        ?.bounds
+                        ?: window.bounds
+                val placementTimer =
+                    Timer(WINDOW_PLACEMENT_DEBOUNCE_MILLIS) {
+                        saveWindowPlacement(
+                            dataDirectory = platformServices.paths.dataDirectory.toString(),
+                            bounds = normalBounds,
+                            maximized = window.isMaximized(),
+                        )
+                    }.apply { isRepeats = false }
+
+                fun schedulePlacementSave() {
+                    if (!window.isMaximized() && window.width >= 500 && window.height >= 600) {
+                        normalBounds = window.bounds
+                    }
+                    placementTimer.restart()
+                }
+
+                val placementListener =
+                    object : ComponentAdapter() {
+                        override fun componentMoved(event: ComponentEvent) {
+                            schedulePlacementSave()
+                        }
+
+                        override fun componentResized(event: ComponentEvent) {
+                            schedulePlacementSave()
+                        }
+
+                        override fun componentHidden(event: ComponentEvent) {
+                            platformServices.notifyAppBackgrounded()
+                        }
+                    }
+                val lifecycleListener =
+                    object : WindowAdapter() {
+                        override fun windowGainedFocus(event: WindowEvent) {
+                            platformServices.notifyAppResumed()
+                        }
+
+                        override fun windowLostFocus(event: WindowEvent) {
+                            if (event.oppositeWindow?.belongsTo(window) == true) return
+                            platformServices.notifyAppObscured()
+                        }
+
+                        override fun windowStateChanged(event: WindowEvent) {
+                            if (event.newState and Frame.ICONIFIED != 0) {
+                                platformServices.notifyAppBackgrounded()
+                            }
+                            schedulePlacementSave()
+                        }
+                    }
+                window.addComponentListener(placementListener)
+                window.addWindowFocusListener(lifecycleListener)
+                window.addWindowStateListener(lifecycleListener)
+                onDispose {
+                    placementTimer.stop()
+                    if (!window.isMaximized() && window.width >= 500 && window.height >= 600) {
+                        normalBounds = window.bounds
+                    }
+                    saveWindowPlacement(
+                        dataDirectory = platformServices.paths.dataDirectory.toString(),
+                        bounds = normalBounds,
+                        maximized = window.isMaximized(),
+                    )
+                    window.removeComponentListener(placementListener)
+                    window.removeWindowFocusListener(lifecycleListener)
+                    window.removeWindowStateListener(lifecycleListener)
+                }
+            }
+            val frameWindowScope = this
+            VeneraApp(
+                platformServices = platformServices,
+                shutdownRequested = shutdownRequested,
+                onShutdownReady = ::exitApplication,
+                onForceShutdown = ::exitApplication,
+                contentFrame = { content ->
+                    frameWindowScope.DesktopWindowFrame(
+                        state = windowState,
+                        nativeTitleBar = macFullSizeContent,
+                        systemBackdropController = systemBackdropController,
+                        onCloseRequest = { shutdownRequested = true },
+                        content = content,
+                    )
+                },
+            )
+        }
+    }
+
+private fun java.awt.Window.belongsTo(root: java.awt.Window): Boolean =
+    generateSequence(this) { window -> window.owner }.any { window -> window === root }
+
+private fun Frame.isMaximized(): Boolean = extendedState and Frame.MAXIMIZED_BOTH == Frame.MAXIMIZED_BOTH
+
+private data class SavedWindowPlacement(
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int,
+    val maximized: Boolean,
+) {
+    val bounds: Rectangle
+        get() = Rectangle(x, y, width, height)
+
+    fun isVisibleOnAnyScreen(): Boolean =
+        runCatching {
+            GraphicsEnvironment
+                .getLocalGraphicsEnvironment()
+                .screenDevices
+                .flatMap { device -> device.configurations.toList() }
+                .any { configuration -> configuration.bounds.intersects(bounds) }
+        }.getOrDefault(false)
+}
+
+private fun loadWindowPlacement(dataDirectory: String): SavedWindowPlacement? {
+    val file =
+        java.nio.file.Path
+            .of(dataDirectory)
+            .resolve(WINDOW_PLACEMENT_FILE)
+    if (!Files.isRegularFile(file)) return null
+    return runCatching {
+        val root = Json.parseToJsonElement(Files.readString(file)).jsonObject
+        SavedWindowPlacement(
+            x = root.getValue("x").jsonPrimitive.intOrNull ?: error("Invalid window x position"),
+            y = root.getValue("y").jsonPrimitive.intOrNull ?: error("Invalid window y position"),
+            width = root.getValue("width").jsonPrimitive.intOrNull ?: error("Invalid window width"),
+            height = root.getValue("height").jsonPrimitive.intOrNull ?: error("Invalid window height"),
+            maximized = root["maximized"]?.jsonPrimitive?.booleanOrNull == true,
+        ).takeIf { value -> value.width >= 500 && value.height >= 600 }
+    }.onFailure { throwable ->
+        AppLogger.warning("Window", "Could not restore the desktop window placement", throwable)
+    }.getOrNull()
+}
+
+private fun saveWindowPlacement(
+    dataDirectory: String,
+    bounds: Rectangle,
+    maximized: Boolean,
+) {
+    if (bounds.width < 500 || bounds.height < 600) return
+    val directory =
+        java.nio.file.Path
+            .of(dataDirectory)
+    val target = directory.resolve(WINDOW_PLACEMENT_FILE)
+    val temporary = directory.resolve("$WINDOW_PLACEMENT_FILE.tmp")
+    runCatching {
+        Files.createDirectories(directory)
+        val encoded =
+            buildJsonObject {
+                put("x", JsonPrimitive(bounds.x))
+                put("y", JsonPrimitive(bounds.y))
+                put("width", JsonPrimitive(bounds.width))
+                put("height", JsonPrimitive(bounds.height))
+                put("maximized", JsonPrimitive(maximized))
+            }.toString()
+        Files.writeString(temporary, encoded)
+        runCatching {
+            Files.move(
+                temporary,
+                target,
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        }.getOrElse {
+            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
+        }
+    }.onFailure { throwable ->
+        runCatching { Files.deleteIfExists(temporary) }
+        AppLogger.warning("Window", "Could not save the desktop window placement", throwable)
+    }
+}
+
+private const val WINDOW_PLACEMENT_FILE = "window-placement.json"
+private const val WINDOW_PLACEMENT_DEBOUNCE_MILLIS = 500
+
+private suspend fun runHeadless(arguments: List<String>): Int {
+    if ("--ignore-disheadless-log" in arguments) AppLogger.mutePlatformOutputForSession()
+    val command =
+        arguments.filterNot { argument ->
+            argument == "--headless" || argument == "--ignore-disheadless-log"
+        }
+    val container = AppContainer(DesktopPlatformServices())
+    return try {
+        container.initialize()
+        val failed = container.startupState.value as? AppStartupState.Failed
+        if (failed != null) {
+            printCli("error", failed.message)
+            return 1
+        }
+        container.sourcesReady.first { ready -> ready }
+        when (command.firstOrNull()) {
+            "webdav" -> {
+                runWebDav(container, command.drop(1))
+            }
+
+            "updatescript" -> {
+                runSourceUpdates(container, command.drop(1))
+            }
+
+            "updatesubscribe" -> {
+                runSubscriptionUpdates(container, command.drop(1))
+            }
+
+            null -> {
+                printCli("error", "No command provided for headless mode.")
+                1
+            }
+
+            else -> {
+                printCli("error", "Unknown command: ${command.first()}")
+                1
+            }
+        }
+    } catch (throwable: Throwable) {
+        printCli("error", throwable.message ?: "Command failed")
+        1
+    } finally {
+        container.close()
+    }
+}
+
+private suspend fun runWebDav(
+    container: AppContainer,
+    arguments: List<String>,
+): Int {
+    val direction = arguments.firstOrNull()
+    if (direction !in setOf("up", "down")) {
+        printCli("error", "Invalid webdav command. Use \"up\" or \"down\".")
+        return 1
+    }
+    printCli(
+        "running",
+        if (direction == "up") "Uploading WebDAV data..." else "Downloading WebDAV data...",
+    )
+    if (container.settingsStore.settings.value.webdav
+            .firstOrNull()
+            .isNullOrBlank()
+    ) {
+        printCli("error", "Data sync WebDAV is not configured in the application")
+        return 1
+    }
+    val result =
+        when (direction) {
+            "up" -> {
+                container.dataSyncService.upload()
+            }
+
+            "down" -> {
+                container.dataSyncService.download()
+            }
+
+            else -> {
+                error("The WebDAV direction was validated before synchronization")
+            }
+        }
+    return result.printResult(
+        if (direction == "up") {
+            "Upload complete."
+        } else {
+            "Download complete."
+        },
+    )
+}
+
+private suspend fun runSourceUpdates(
+    container: AppContainer,
+    arguments: List<String>,
+): Int {
+    if (arguments.firstOrNull() != "all") {
+        printCli("error", "Invalid updatescript command. Use \"all\".")
+        return 1
+    }
+    printCli("running", "Checking for comic source script updates...")
+    when (val index = container.sourceService.loadIndex(container.settingsStore.settings.value.comicSourceListUrl)) {
+        is AppResult.Failure -> return index.printResult("")
+        is AppResult.Success -> Unit
+    }
+    val updates =
+        container.sourceService.availableUpdates.value.keys
+            .toList()
+    if (updates.isEmpty()) {
+        printCli("success", "No updates found.")
+        return 0
+    }
+    var updated = 0
+    var failed = 0
+    printCli(
+        "running",
+        "Updating all comic source scripts...",
+        buildJsonObject {
+            put("total", JsonPrimitive(updates.size))
+            put("current", JsonPrimitive(0))
+            put("updated", JsonPrimitive(0))
+            put("errors", JsonPrimitive(0))
+        },
+    )
+    updates.forEachIndexed { index, sourceKey ->
+        val source =
+            container.sourceService.sources.value
+                .firstOrNull { value -> value.key == sourceKey }
+        when (val result = container.sourceService.update(sourceKey)) {
+            is AppResult.Success -> {
+                updated++
+                printCli(
+                    "running",
+                    "Progress",
+                    sourceUpdateProgress(index + 1, updates.size, sourceKey, source),
+                )
+            }
+
+            is AppResult.Failure -> {
+                failed++
+                printCli(
+                    "running",
+                    "ProgressError",
+                    sourceUpdateProgress(index + 1, updates.size, sourceKey, source, result.message),
+                )
+            }
+        }
+    }
+    printCli(
+        "success",
+        "All scripts updated.",
+        buildJsonObject {
+            put("total", JsonPrimitive(updates.size))
+            put("updated", JsonPrimitive(updated))
+            put("errors", JsonPrimitive(failed))
+        },
+    )
+    return 0
+}
+
+private fun sourceUpdateProgress(
+    current: Int,
+    total: Int,
+    sourceKey: String,
+    source: com.lings.venera.model.ComicSourceInfo?,
+    error: String? = null,
+): JsonElement =
+    buildJsonObject {
+        put("current", JsonPrimitive(current))
+        put("total", JsonPrimitive(total))
+        put(
+            "source",
+            buildJsonObject {
+                put("key", JsonPrimitive(sourceKey))
+                put("name", JsonPrimitive(source?.name.orEmpty()))
+                put("version", JsonPrimitive(source?.version.orEmpty()))
+                put("url", JsonPrimitive(source?.updateUrl.orEmpty()))
+            },
+        )
+        error?.let { value -> put("error", JsonPrimitive(value)) }
+    }
+
+private suspend fun runSubscriptionUpdates(
+    container: AppContainer,
+    arguments: List<String>,
+): Int {
+    printCli("running", "Updating subscribed comics...")
+    val progress: (FollowUpdateProgress) -> Unit = ::printFollowProgress
+    val result =
+        if (arguments.firstOrNull() == "--update-comic-by-id-type") {
+            val comicId = arguments.getOrNull(1)
+            val sourceKey = arguments.getOrNull(2)
+            if (comicId == null || sourceKey == null) {
+                printCli(
+                    "error",
+                    "Missing arguments for --update-comic-by-id-type. " +
+                        "Expected: --update-comic-by-id-type <id> <type>",
+                )
+                return 1
+            }
+            container.followUpdatesService.checkOne(comicId, sourceKey, progress)
+        } else {
+            container.followUpdatesService.checkNow(onProgress = progress)
+        }
+    return when (result) {
+        is AppResult.Success -> {
+            printFollowReport(result.value)
+            printCli(
+                if (result.value.failed == 0) "success" else "error",
+                "Updated comics list.",
+                updatedComics(container),
+            )
+            if (result.value.failed == 0) 0 else 1
+        }
+
+        is AppResult.Failure -> {
+            result.printResult("")
+        }
+    }
+}
+
+private fun printFollowProgress(progress: FollowUpdateProgress) {
+    printCli(
+        "running",
+        if (progress.error == null) "Progress" else "ProgressError",
+        buildJsonObject {
+            put("current", JsonPrimitive(progress.current))
+            put("total", JsonPrimitive(progress.total))
+            put("comic", progress.comic.toCliJson())
+            progress.error?.let { error -> put("error", JsonPrimitive(error)) }
+        },
+    )
+}
+
+private fun updatedComics(container: AppContainer): JsonArray {
+    val folder = container.settingsStore.settings.value.followUpdatesFolder ?: return JsonArray(emptyList())
+    return buildJsonArray {
+        container.database.favorites
+            .allNow(folder)
+            .filter { item -> item.hasNewUpdate }
+            .forEach { item -> add(item.toCliJson()) }
+    }
+}
+
+private fun com.lings.venera.model.FavoriteItem.toCliJson(): JsonElement =
+    buildJsonObject {
+        put("id", JsonPrimitive(comicId))
+        put("name", JsonPrimitive(title))
+        put("coverUrl", JsonPrimitive(cover))
+        put("author", JsonPrimitive(author.orEmpty()))
+        put("type", JsonPrimitive(sourceKey))
+        put("updateTime", JsonPrimitive(lastUpdateTime.orEmpty()))
+        put("tags", buildJsonArray { tags.forEach { tag -> add(JsonPrimitive(tag)) } })
+    }
+
+private fun printFollowReport(report: FollowUpdatesReport) {
+    printCli(
+        "running",
+        "Update check complete.",
+        buildJsonObject {
+            put("total", JsonPrimitive(report.checked))
+            put("updated", JsonPrimitive(report.updated))
+            put("errors", JsonPrimitive(report.failed))
+        },
+    )
+}
+
+private fun <T> AppResult<T>.printResult(successMessage: String): Int =
+    when (this) {
+        is AppResult.Success -> {
+            printCli("success", successMessage)
+            0
+        }
+
+        is AppResult.Failure -> {
+            printCli("error", message)
+            1
+        }
+    }
+
+private fun printCli(
+    status: String,
+    message: String,
+    data: JsonElement? = null,
+) {
+    val value =
+        buildJsonObject {
+            put("status", JsonPrimitive(status))
+            put("message", JsonPrimitive(message))
+            if (data != null) put("data", data)
+        }
+    println("[CLI PRINT] $value")
+}

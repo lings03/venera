@@ -1,0 +1,24 @@
+<resources>
+  <string name="special_settings">特殊設定</string>
+  <string name="manage_special_settings_summary">單獨為漫畫或漫畫源設定</string>
+  <string name="special_settings_scope">設定作用範圍</string>
+  <string name="special_settings_priority">優先級：漫畫 &gt; 漫畫源 &gt; 裝置 &gt; 通用。關閉後，修改儲存到下一層。</string>
+  <string name="enable_source_specific_settings">對目前漫畫源啟用特殊設定</string>
+  <string name="use_independent_reader_settings_for_this_source">此閱讀設定適用於該漫畫源的所有漫畫</string>
+  <string name="clear_specific_reader_settings_for_this_source">清除此漫畫源的特殊閱讀設定</string>
+  <string name="enable_special_settings">啟用特殊設定</string>
+  <string name="no_special_settings">暫無特殊設定</string>
+  <string name="no_special_settings_hint">在閱讀器的設定裡選擇漫畫或漫畫源</string>
+  <string name="clear_special_settings_confirmation">清除「%1$s」的特殊設定？清除後將使用繼承的設定。</string>
+  <string name="reader_image_save_directory">圖片預設儲存位置</string>
+  <string name="reader_image_save_directory_unset">未設定 · 首次儲存時選擇預設位置</string>
+  <string name="reader_image_save_directory_hint">點擊儲存用此位置，長按可另選</string>
+  <string name="reader_image_save_long_press">長按選擇本次儲存位置</string>
+  <string name="reader_image_save_once">選擇本次儲存位置</string>
+  <string name="reader_image_save_failed">儲存失敗。長按儲存鍵另選位置</string>
+  <string name="history_retention_delete_confirmation">將立即刪除超過 %1$d 天的歷史記錄，是否繼續？</string>
+  <string name="invalid_dns_override_line">DNS 覆寫第 %1$d 行格式錯誤或主機重複。請每行填寫一條 host=address，未儲存任何修改。</string>
+  <string name="settings_operation_failed">設定失敗，請重試</string>
+  <string name="backup_import_replace_confirmation">還原 %1$s？這會取代目前設定、帳號、漫畫源、收藏、歷史記錄和資料庫。如需保留目前資料，請先匯出備份。</string>
+  <string name="backup_import_merge_confirmation">匯入 %1$s？收藏、歷史記錄和圖片收藏將新增至目前資料中。</string>
+</resources>

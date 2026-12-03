@@ -1,0 +1,175 @@
+CREATE TABLE favorite_folder (
+    name TEXT NOT NULL PRIMARY KEY,
+    display_order INTEGER NOT NULL,
+    source_key TEXT,
+    source_folder TEXT
+);
+
+CREATE TABLE favorite_item (
+    folder_name TEXT NOT NULL,
+    comic_id TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    title TEXT NOT NULL,
+    subtitle TEXT,
+    author TEXT,
+    tags_json TEXT NOT NULL,
+    translated_tags TEXT,
+    cover TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    display_order INTEGER NOT NULL,
+    last_update_time TEXT,
+    has_new_update INTEGER NOT NULL DEFAULT 0,
+    last_check_time INTEGER,
+    last_update_chapters TEXT,
+    PRIMARY KEY (folder_name, comic_id, source_key),
+    FOREIGN KEY (folder_name) REFERENCES favorite_folder(name) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE INDEX favorite_item_folder_order
+ON favorite_item(folder_name, display_order);
+
+selectFavoriteFolders:
+SELECT favorite_folder.*, COUNT(favorite_item.comic_id) AS item_count
+FROM favorite_folder
+LEFT JOIN favorite_item ON favorite_folder.name = favorite_item.folder_name
+GROUP BY favorite_folder.name
+ORDER BY favorite_folder.display_order ASC;
+
+selectFavoriteFolder:
+SELECT *
+FROM favorite_folder
+WHERE name = ?;
+
+insertFavoriteFolder:
+INSERT OR IGNORE INTO favorite_folder(name, display_order, source_key, source_folder)
+VALUES (?, ?, ?, ?);
+
+updateFavoriteFolderMetadata:
+UPDATE favorite_folder
+SET display_order = ?, source_key = ?, source_folder = ?
+WHERE name = ?;
+
+updateFavoriteFolderOrder:
+UPDATE favorite_folder
+SET display_order = ?
+WHERE name = ?;
+
+moveFavoriteItems:
+UPDATE favorite_item
+SET folder_name = ?
+WHERE folder_name = ?;
+
+deleteFavoriteItemsInFolder:
+DELETE FROM favorite_item
+WHERE folder_name = ?;
+
+clearFavoriteItems:
+DELETE FROM favorite_item;
+
+deleteFavoriteFolder:
+DELETE FROM favorite_folder
+WHERE name = ?;
+
+clearFavoriteFolders:
+DELETE FROM favorite_folder;
+
+selectFavoriteItems:
+SELECT *
+FROM favorite_item
+WHERE folder_name = ?
+ORDER BY display_order ASC;
+
+selectFavoriteItemsDescending:
+SELECT *
+FROM favorite_item
+WHERE folder_name = ?
+ORDER BY display_order DESC;
+
+selectAllFavoriteItems:
+SELECT *
+FROM favorite_item
+ORDER BY folder_name ASC, display_order ASC;
+
+countDistinctFavoriteItems:
+SELECT COUNT(*)
+FROM (
+    SELECT comic_id, source_key
+    FROM favorite_item
+    GROUP BY comic_id, source_key
+);
+
+countFavoriteItemsWithUpdates:
+SELECT COUNT(*)
+FROM favorite_item
+WHERE folder_name = ? AND has_new_update != 0;
+
+selectFavoriteItemKeys:
+SELECT DISTINCT comic_id, source_key
+FROM favorite_item;
+
+searchFavoriteItems:
+SELECT *
+FROM favorite_item
+WHERE folder_name = ?
+  AND (
+      title LIKE '%' || ? || '%'
+      OR IFNULL(author, '') LIKE '%' || ? || '%'
+      OR tags_json LIKE '%' || ? || '%'
+      OR IFNULL(translated_tags, '') LIKE '%' || ? || '%'
+  )
+ORDER BY display_order ASC;
+
+selectFavoriteItem:
+SELECT *
+FROM favorite_item
+WHERE folder_name = ? AND comic_id = ? AND source_key = ?;
+
+selectFoldersContainingComic:
+SELECT folder_name
+FROM favorite_item
+WHERE comic_id = ? AND source_key = ?
+ORDER BY folder_name ASC;
+
+upsertFavoriteItem:
+INSERT OR REPLACE INTO favorite_item(
+    folder_name,
+    comic_id,
+    source_key,
+    title,
+    subtitle,
+    author,
+    tags_json,
+    translated_tags,
+    cover,
+    created_at,
+    display_order,
+    last_update_time,
+    has_new_update,
+    last_check_time,
+    last_update_chapters
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateFavoriteOrder:
+UPDATE favorite_item
+SET display_order = ?
+WHERE folder_name = ? AND comic_id = ? AND source_key = ?;
+
+updateFavoriteStatus:
+UPDATE favorite_item
+SET last_update_time = ?, has_new_update = ?, last_check_time = ?
+WHERE folder_name = ? AND comic_id = ? AND source_key = ?;
+
+markFavoriteRead:
+UPDATE favorite_item
+SET has_new_update = 0
+WHERE comic_id = ? AND source_key = ?;
+
+touchFavoriteRead:
+UPDATE favorite_item
+SET created_at = ?
+WHERE comic_id = ? AND source_key = ?;
+
+deleteFavoriteItem:
+DELETE FROM favorite_item
+WHERE folder_name = ? AND comic_id = ? AND source_key = ?;

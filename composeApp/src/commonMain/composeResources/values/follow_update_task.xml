@@ -1,0 +1,15 @@
+<resources>
+  <string name="follow_check_title">Comic update check</string>
+  <string name="follow_check_background">Continue in background</string>
+  <string name="follow_check_close">Close</string>
+  <string name="follow_check_progress">Checked %1$d / %2$d</string>
+  <string name="follow_check_cancelled">Check cancelled. Completed results were kept.</string>
+  <string name="follow_check_cancelling">Cancelling…</string>
+  <string name="follow_check_failed">Check failed: %1$s</string>
+  <string name="follow_check_notifications_off">Notifications are off</string>
+  <string name="follow_check_notifications_hint">The check continues. Tap to show progress in notifications.</string>
+  <string name="follow_check_live_updates_off">Enable Live Updates</string>
+  <string name="follow_check_live_updates_hint">Show progress in the status bar and on the lock screen.</string>
+  <string name="follow_check_enable_notifications">Notification settings</string>
+  <string name="follow_check_view_progress">Update check progress</string>
+</resources>

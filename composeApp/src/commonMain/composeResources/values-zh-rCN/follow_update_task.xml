@@ -1,0 +1,15 @@
+<resources>
+  <string name="follow_check_title">漫画更新检查</string>
+  <string name="follow_check_background">后台继续</string>
+  <string name="follow_check_close">关闭</string>
+  <string name="follow_check_progress">已检查 %1$d / %2$d</string>
+  <string name="follow_check_cancelled">已取消检查，已完成的结果已保留</string>
+  <string name="follow_check_cancelling">正在取消…</string>
+  <string name="follow_check_failed">检查失败：%1$s</string>
+  <string name="follow_check_notifications_off">通知未开启</string>
+  <string name="follow_check_notifications_hint">不影响检查，点此开启通知栏进度</string>
+  <string name="follow_check_live_updates_off">开启实况通知</string>
+  <string name="follow_check_live_updates_hint">在状态栏和锁屏查看实时进度</string>
+  <string name="follow_check_enable_notifications">通知设置</string>
+  <string name="follow_check_view_progress">检查更新进度</string>
+</resources>

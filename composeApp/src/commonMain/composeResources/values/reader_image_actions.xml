@@ -1,0 +1,4 @@
+<resources>
+    <string name="reader_image_choose">Choose an image</string>
+    <string name="reader_image_page">Page %1$d</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="download_channel_name">漫画下载</string>
+  <string name="download_channel_description">在后台下载漫画章节</string>
+  <string name="download_preparing">正在准备</string>
+    <string name="follow_updates_channel_name">追更检查</string>
+    <string name="follow_updates_title">正在检查收藏更新</string>
+    <string name="follow_updates_preparing">正在准备检查…</string>
+    <string name="follow_updates_progress">已检查 %1$d/%2$d 部漫画</string>
+    <string name="follow_updates_cancelling">正在停止检查…</string>
+    <string name="follow_updates_complete">已检查 %1$d · 有更新 %2$d · 失败 %3$d</string>
+    <string name="follow_updates_cancelled">已取消检查更新</string>
+    <string name="follow_updates_failed">检查更新失败，打开应用查看详情</string>
+    <string name="follow_updates_cancel">取消</string>
+    <string name="follow_updates_timeout">检查更新已达到 Android 后台运行时限</string>
+    <string name="follow_updates_interrupted">检查更新服务已中断</string>
+    <string name="follow_updates_start_failed">Android 无法启动检查更新，请重试</string>
+</resources>

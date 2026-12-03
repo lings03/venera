@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="follow_scope_choose_folders">追更范围</string>
+    <string name="follow_scope_all_folders">全部文件夹</string>
+    <string name="follow_scope_all_folders_hint">包含以后新增的</string>
+    <string name="follow_scope_empty_selection">至少选一个</string>
+    <string name="follow_scope_interval">自动检查</string>
+    <string name="follow_scope_interval_hours">每 %1$d 小时</string>
+    <string name="follow_scope_schedule_hint">应用打开时按间隔检查，同一漫画只查一次</string>
+    <string name="follow_scope_selected_count">%1$d 个文件夹</string>
+    <string name="follow_scope_removed_copies">已从 %1$d 个追更文件夹移除</string>
+    <string name="follow_scope_save_failed">保存失败，请重试</string>
+    <string name="follow_scope_no_comics">追更的文件夹里没有漫画</string>
+    <string name="follow_scope_rename_recovery_needed">文件夹已重命名，但设置未能更新，请检查追更范围和默认文件夹</string>
+</resources>

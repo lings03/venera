@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="sync_exclusions_title">Keep settings on this device</string>
+  <string name="sync_exclusions_summary">Selected items are not uploaded or overwritten by sync. WebDAV and security settings always stay local.</string>
+  <string name="sync_exclusions_entry_summary">Choose what stays out of sync</string>
+  <string name="sync_exclusions_appearance">Appearance</string>
+  <string name="sync_exclusions_appearance_summary">Theme, language, comic display</string>
+  <string name="sync_exclusions_reading">Reading</string>
+  <string name="sync_exclusions_reading_summary">Layout, gestures, images, comments</string>
+  <string name="sync_exclusions_downloads">Downloads and storage</string>
+  <string name="sync_exclusions_downloads_summary">Threads, cache limit, save location</string>
+  <string name="sync_exclusions_network">Network</string>
+  <string name="sync_exclusions_network_summary">DNS, SNI, certificates</string>
+  <string name="sync_exclusions_browsing">Browsing and filtering</string>
+  <string name="sync_exclusions_browsing_summary">Explore pages, search sources, blocked words</string>
+  <string name="sync_exclusions_favorites">Favorite preferences</string>
+  <string name="sync_exclusions_favorites_summary">Favorite behavior, update checks</string>
+  <string name="sync_exclusions_reading_statistics">Reading statistics</string>
+  <string name="sync_exclusions_reading_statistics_summary">Reading time, tracking switch</string>
+  <string name="sync_exclusions_search_history">Search history</string>
+  <string name="sync_exclusions_search_history_summary">Not uploaded or overwritten</string>
+  <string name="sync_exclusions_partial">%1$d of %2$d already excluded</string>
+  <string name="sync_exclusions_save_failed">Could not save these choices. Your previous settings are unchanged. Try again.</string>
+  <string name="sync_exclusions_legacy_archive">This older sync data cannot keep exclusions. Upload from the other device first.</string>
+  <string name="sync_exclusions_restart_first">Restart the app to finish the pending restore before changing sync exclusions.</string>
+  <string name="sync_exclusions_wait_sync">Wait for the current sync to finish.</string>
+</resources>

@@ -1,0 +1,34 @@
+<resources>
+  <string name="source_repositories">仓库</string>
+  <string name="source_repositories_hint">绑定后，漫画源只从指定仓库更新</string>
+  <string name="source_repositories_empty">暂无漫画源仓库</string>
+  <string name="source_repository_add">添加仓库</string>
+  <string name="source_repository_edit">编辑仓库</string>
+  <string name="source_repository_name">仓库名称</string>
+  <string name="source_repository_index_url">索引网址</string>
+  <string name="source_repository_script_url">脚本网址</string>
+  <string name="source_repository_enable">启用仓库 · %1$s</string>
+  <string name="source_repository_sources_count">%1$d 个漫画源</string>
+  <string name="source_repository_remove">移除仓库</string>
+  <string name="source_repository_remove_warning">移除“%1$s”？已安装的漫画源和数据会保留，但重新绑定前无法更新。</string>
+  <string name="source_repository_change_url">更改仓库网址？</string>
+  <string name="source_repository_change_url_warning">现有绑定不会跟随新网址，需逐个重新绑定才能更新。</string>
+  <string name="source_binding_pin">绑定</string>
+  <string name="source_binding_change">更改</string>
+  <string name="source_binding_choose">为 %1$s 选择来源</string>
+  <string name="source_binding_confirm">绑定 %1$s？</string>
+  <string name="source_binding_choose_another">选择其他来源</string>
+  <string name="source_binding_current">当前绑定</string>
+  <string name="source_binding_repository">仓库：%1$s</string>
+  <string name="source_binding_bound">已固定更新来源</string>
+  <string name="source_binding_unbound">未绑定仓库</string>
+  <string name="source_binding_invalid">绑定无效，已暂停更新</string>
+  <string name="source_binding_disconnected">仓库已断开</string>
+  <string name="source_binding_offline">仓库不可用</string>
+  <string name="source_binding_warning">今后从此仓库和网址更新？已安装的脚本和数据不变。</string>
+  <string name="source_binding_no_candidates">已启用的仓库里没有这个漫画源</string>
+  <string name="source_binding_stale">来源已变化，请刷新后重选</string>
+  <string name="source_binding_missing">目录中已无此脚本，已暂停更新</string>
+  <string name="source_binding_not_checked">尚未检查目录</string>
+  <string name="source_binding_row">更新来源</string>
+</resources>

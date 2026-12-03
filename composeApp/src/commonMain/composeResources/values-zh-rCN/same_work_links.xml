@@ -1,0 +1,22 @@
+<resources>
+    <string name="same_work_title">其他来源</string>
+    <string name="same_work_empty">未关联</string>
+    <string name="same_work_count">已关联 %1$d 部</string>
+    <string name="same_work_find">查找其他来源</string>
+    <string name="same_work_query">标题或关键词</string>
+    <string name="same_work_no_sources">需要另一个支持搜索的漫画源</string>
+    <string name="same_work_searching">正在搜索…</string>
+    <string name="same_work_more">加载更多</string>
+    <string name="same_work_confirm_title">关联这两部作品？</string>
+    <string name="same_work_confirm">确认关联</string>
+    <string name="same_work_confirm_hint">确认这两部是同一作品。不会复制进度、收藏或下载</string>
+    <string name="same_work_unlink_title">解除这两部作品的关联？</string>
+    <string name="same_work_unlink">解除关联</string>
+    <string name="same_work_unlink_hint">只移除这一对关联</string>
+    <string name="same_work_unavailable">漫画源不可用，关联仍保留</string>
+    <string name="same_work_stale">漫画源已变化，请重新搜索</string>
+    <string name="same_work_save_failed">保存失败，请重试</string>
+    <string name="same_work_search_failed">搜索失败，请重试</string>
+    <string name="same_work_already_linked">已关联</string>
+    <string name="same_work_label">来源</string>
+</resources>

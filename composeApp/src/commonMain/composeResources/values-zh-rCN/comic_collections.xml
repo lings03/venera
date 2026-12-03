@@ -1,0 +1,33 @@
+<resources>
+    <string name="collections_title">合集</string>
+    <string name="collection_create">创建合集</string>
+    <string name="collection_name">合集名称</string>
+    <string name="collection_edit">编辑合集</string>
+    <string name="collection_empty">还没有作品</string>
+    <string name="collections_empty">把不同来源的作品连起来读</string>
+    <string name="collection_add_member">添加作品</string>
+    <string name="collection_add_to">加入合集</string>
+    <string name="collection_member_label">标签（可选）</string>
+    <string name="collection_move_up">上移</string>
+    <string name="collection_move_down">下移</string>
+    <string name="collection_remove">移除</string>
+    <string name="collection_remove_hint">原作品、进度和下载都会保留</string>
+    <string name="collection_delete">删除合集</string>
+    <string name="collection_delete_hint">原漫画、下载和进度都会保留</string>
+    <string name="collection_unavailable">合集已删除或不可用</string>
+    <string name="collection_save_failed">保存失败，草稿还在，请重试</string>
+    <string name="collection_conflict">合集已在别处修改，请重新打开</string>
+    <string name="collection_already_member">已加入</string>
+    <string name="collection_members">成员 · %1$d</string>
+    <string name="collection_original">打开原作品</string>
+    <string name="collection_available">可阅读</string>
+    <string name="collection_offline">已下载</string>
+    <string name="collection_member_unavailable">暂不可用</string>
+    <string name="collection_member_loading">未载入</string>
+    <string name="collection_download_hint">按原作品下载，已下载的章节不重复保存</string>
+    <string name="collection_download_title">下载原作品</string>
+    <string name="collection_download_result">已排队：%1$d · 本机已有：%2$d · 失败：%3$d</string>
+    <string name="collection_choose_chapter">选择其他章节</string>
+    <string name="collection_missing_chapter">此章节已不在合集中，请另选</string>
+    <string name="collection_local_members">本机作品</string>
+</resources>

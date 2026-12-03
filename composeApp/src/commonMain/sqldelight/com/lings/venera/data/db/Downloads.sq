@@ -1,0 +1,61 @@
+CREATE TABLE download_task (
+    task_id TEXT NOT NULL PRIMARY KEY,
+    comic_id TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    title TEXT NOT NULL,
+    cover TEXT NOT NULL,
+    chapters_json TEXT NOT NULL,
+    state TEXT NOT NULL,
+    completed_items INTEGER NOT NULL DEFAULT 0,
+    total_items INTEGER NOT NULL DEFAULT 0,
+    error_message TEXT,
+    directory TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+selectDownloadTasks:
+SELECT *
+FROM download_task
+ORDER BY created_at DESC;
+
+selectDownloadTask:
+SELECT *
+FROM download_task
+WHERE task_id = ?;
+
+upsertDownloadTask:
+INSERT OR REPLACE INTO download_task(
+    task_id,
+    comic_id,
+    source_key,
+    title,
+    cover,
+    chapters_json,
+    state,
+    completed_items,
+    total_items,
+    error_message,
+    directory,
+    created_at,
+    updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateDownloadProgress:
+UPDATE download_task
+SET state = ?, completed_items = ?, total_items = ?, error_message = ?, directory = ?, updated_at = ?
+WHERE task_id = ?;
+
+pauseInterruptedDownloadTasks:
+UPDATE download_task
+SET state = 'paused', updated_at = ?
+WHERE state IN ('running', 'queued');
+
+deleteDownloadTask:
+DELETE FROM download_task
+WHERE task_id = ?;
+
+clearFinishedDownloadTasks:
+DELETE FROM download_task
+WHERE state IN ('completed', 'cancelled');
