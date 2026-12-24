@@ -20,11 +20,7 @@ fun rememberVeneraBackdrop(
     enabled: Boolean = LocalVisualEffectsEnabled.current,
 ): LayerBackdrop? {
     if (!enabled || !isRuntimeShaderSupported()) return null
-    val background = MiuixTheme.colorScheme.surface
-    return rememberLayerBackdrop {
-        drawRect(background)
-        drawContent()
-    }
+    return rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
 }
 
 fun Modifier.captureVeneraBackdrop(backdrop: LayerBackdrop?): Modifier =

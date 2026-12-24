@@ -14,6 +14,8 @@ class DataSyncConfigTest {
                 " https://dav.example/dav/// " to "https://dav.example/dav/venera",
                 "https://dav.example/dav/venera" to "https://dav.example/dav/venera",
                 "https://dav.example/dav/venera///" to "https://dav.example/dav/venera",
+                "https://dav.example/dav/Venera/" to "https://dav.example/dav/Venera",
+                "https://dav.example/VENERA" to "https://dav.example/VENERA",
                 "https://venera" to "https://venera/venera",
                 "https://dav.example/venera_backup" to "https://dav.example/venera_backup/venera",
                 "https://dav.example/my%20files/?key=1#section" to

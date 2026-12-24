@@ -2,10 +2,10 @@
   "libraries": [
     {
       "uniqueId": "androidx.activity:activity",
-      "artifactVersion": "1.13.0",
+      "artifactVersion": "1.13.1",
       "name": "Activity",
       "description": "Provides the base Activity subclass and the relevant hooks to build a composable structure on top.",
-      "website": "https://developer.android.com/jetpack/androidx/releases/activity#1.13.0",
+      "website": "https://developer.android.com/jetpack/androidx/releases/activity#1.13.1",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -25,10 +25,10 @@
     },
     {
       "uniqueId": "androidx.activity:activity-compose",
-      "artifactVersion": "1.13.0",
+      "artifactVersion": "1.13.1",
       "name": "Activity Compose",
       "description": "Compose integration with Activity",
-      "website": "https://developer.android.com/jetpack/androidx/releases/activity#1.13.0",
+      "website": "https://developer.android.com/jetpack/androidx/releases/activity#1.13.1",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -48,10 +48,33 @@
     },
     {
       "uniqueId": "androidx.activity:activity-ktx",
-      "artifactVersion": "1.13.0",
+      "artifactVersion": "1.13.1",
       "name": "Activity Kotlin Extensions",
       "description": "Kotlin extensions for 'activity' artifact",
-      "website": "https://developer.android.com/jetpack/androidx/releases/activity#1.13.0",
+      "website": "https://developer.android.com/jetpack/androidx/releases/activity#1.13.1",
+      "developers": [
+        {
+          "name": "The Android Open Source Project"
+        }
+      ],
+      "organization": {
+        "name": "The Android Open Source Project"
+      },
+      "scm": {
+        "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
+        "url": "https://cs.android.com/androidx/platform/frameworks/support"
+      },
+      "licenses": [
+        "Apache-2.0"
+      ],
+      "funding": []
+    },
+    {
+      "uniqueId": "androidx.annotation:annotation",
+      "artifactVersion": "1.11.0",
+      "name": "Annotation",
+      "description": "Provides source annotations for tooling and readability.",
+      "website": "https://developer.android.com/jetpack/androidx/releases/annotation#1.11.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -75,29 +98,6 @@
       "name": "Experimental annotation",
       "description": "Java annotation for use on unstable Android API surfaces. When used in conjunction with the Experimental annotation lint checks, this annotation provides functional parity with Kotlin's Experimental annotation.",
       "website": "https://developer.android.com/jetpack/androidx/releases/annotation#1.4.1",
-      "developers": [
-        {
-          "name": "The Android Open Source Project"
-        }
-      ],
-      "organization": {
-        "name": "The Android Open Source Project"
-      },
-      "scm": {
-        "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
-        "url": "https://cs.android.com/androidx/platform/frameworks/support"
-      },
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "funding": []
-    },
-    {
-      "uniqueId": "androidx.annotation:annotation-jvm",
-      "artifactVersion": "1.10.0",
-      "name": "Annotation",
-      "description": "Provides source annotations for tooling and readability.",
-      "website": "https://developer.android.com/jetpack/androidx/releases/annotation#1.10.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -223,15 +223,18 @@
     },
     {
       "uniqueId": "androidx.biometric:biometric",
-      "artifactVersion": "1.1.0",
+      "artifactVersion": "1.4.0",
       "name": "Biometric",
-      "description": "The Biometric library is a static library that you can add to your Android application. It invokes BiometricPrompt on devices running P and greater, and on older devices will show a compat dialog. Compatible on devices running API 14 or later.",
-      "website": "https://developer.android.com/jetpack/androidx/releases/biometric#1.1.0",
+      "description": "The Biometric library is a static library that you can add to your Android application. It invokes BiometricPrompt on devices running P and greater, and on older devices will show a compat dialog.",
+      "website": "https://developer.android.com/jetpack/androidx/releases/biometric#1.4.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
         }
       ],
+      "organization": {
+        "name": "The Android Open Source Project"
+      },
       "scm": {
         "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
         "url": "https://cs.android.com/androidx/platform/frameworks/support"
@@ -242,11 +245,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.collection:collection-jvm",
-      "artifactVersion": "1.5.0",
+      "uniqueId": "androidx.collection:collection",
+      "artifactVersion": "1.6.0",
       "name": "collections",
       "description": "Standalone efficient collections.",
-      "website": "https://developer.android.com/jetpack/androidx/releases/collection#1.5.0",
+      "website": "https://developer.android.com/jetpack/androidx/releases/collection#1.6.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -266,10 +269,10 @@
     },
     {
       "uniqueId": "androidx.collection:collection-ktx",
-      "artifactVersion": "1.5.0",
+      "artifactVersion": "1.6.0",
       "name": "Collections Kotlin Extensions",
       "description": "Kotlin extensions for 'collection' artifact",
-      "website": "https://developer.android.com/jetpack/androidx/releases/collection#1.5.0",
+      "website": "https://developer.android.com/jetpack/androidx/releases/collection#1.6.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -288,11 +291,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.animation:animation-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.animation:animation",
+      "artifactVersion": "1.13.0",
       "name": "Compose Animation",
       "description": "Compose animation library",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-animation#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-animation#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -311,11 +314,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.animation:animation-core-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.animation:animation-core",
+      "artifactVersion": "1.13.0",
       "name": "Compose Animation Core",
       "description": "Animation engine and animation primitives that are the building blocks of the Compose animation library",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-animation#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-animation#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -334,11 +337,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.foundation:foundation-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.foundation:foundation",
+      "artifactVersion": "1.13.0",
       "name": "Compose Foundation",
       "description": "Higher level abstractions of the Compose UI primitives. This library is design system agnostic, providing the high-level building blocks for both application and design-system developers",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-foundation#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-foundation#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -357,11 +360,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.foundation:foundation-layout-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.foundation:foundation-layout",
+      "artifactVersion": "1.13.0",
       "name": "Compose Layouts",
       "description": "Compose layout implementations",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-foundation#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-foundation#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -380,11 +383,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.material:material-android",
-      "artifactVersion": "1.11.2",
-      "name": "Compose Material Components",
-      "description": "Compose Material Design Components library",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-material#1.11.2",
+      "uniqueId": "androidx.compose.material3:material3-window-size-class",
+      "artifactVersion": "1.5.0",
+      "name": "Compose Material 3 Window Size Class",
+      "description": "Provides window size classes for building responsive UIs",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-material3#1.5.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -403,34 +406,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.material:material-ripple-android",
-      "artifactVersion": "1.11.2",
-      "name": "Compose Material Ripple",
-      "description": "Material ripple used to build interactive components",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-material#1.11.2",
-      "developers": [
-        {
-          "name": "The Android Open Source Project"
-        }
-      ],
-      "organization": {
-        "name": "The Android Open Source Project"
-      },
-      "scm": {
-        "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
-        "url": "https://cs.android.com/androidx/platform/frameworks/support"
-      },
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "funding": []
-    },
-    {
-      "uniqueId": "androidx.compose.runtime:runtime-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.runtime:runtime",
+      "artifactVersion": "1.13.0",
       "name": "Compose Runtime",
       "description": "Tree composition support for code generated by the Compose compiler plugin and corresponding public API",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -449,11 +429,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.runtime:runtime-annotation-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.runtime:runtime-annotation",
+      "artifactVersion": "1.13.0",
       "name": "Compose Runtime Annotation",
       "description": "Provides Compose-specific annotations used by the compiler and tooling",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -472,11 +452,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.runtime:runtime-retain-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.runtime:runtime-retain",
+      "artifactVersion": "1.13.0",
       "name": "Compose Runtime Retain",
       "description": "Preserve state in composable methods across configuration changes and other transient content destruction scenarios",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -495,11 +475,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.runtime:runtime-saveable-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.runtime:runtime-saveable",
+      "artifactVersion": "1.13.0",
       "name": "Compose Saveable",
       "description": "Compose components that allow saving and restoring the local ui state",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-runtime#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -518,11 +498,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.ui:ui-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.ui:ui",
+      "artifactVersion": "1.13.0",
       "name": "Compose UI",
       "description": "Compose UI primitives. This library contains the primitives that form the Compose UI Toolkit, such as drawing, measurement and layout.",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -541,11 +521,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.ui:ui-geometry-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.ui:ui-geometry",
+      "artifactVersion": "1.13.0",
       "name": "Compose Geometry",
       "description": "Compose classes related to dimensions without units",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -564,11 +544,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.ui:ui-graphics-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.ui:ui-graphics",
+      "artifactVersion": "1.13.0",
       "name": "Compose Graphics",
       "description": "Compose graphics",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -587,11 +567,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.ui:ui-text-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.ui:ui-text",
+      "artifactVersion": "1.13.0",
       "name": "Compose UI Text",
       "description": "Compose Text primitives and utilities",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -610,11 +590,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.ui:ui-tooling-preview-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.ui:ui-tooling-preview",
+      "artifactVersion": "1.13.0",
       "name": "Compose UI Preview Tooling",
       "description": "Compose tooling library API. This library provides the API required to declare @Preview composables in user apps.",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -633,11 +613,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.ui:ui-unit-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.ui:ui-unit",
+      "artifactVersion": "1.13.0",
       "name": "Compose Unit",
       "description": "Compose classes for simple units",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -656,11 +636,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.compose.ui:ui-util-android",
-      "artifactVersion": "1.11.2",
+      "uniqueId": "androidx.compose.ui:ui-util",
+      "artifactVersion": "1.13.0",
       "name": "Compose Util",
       "description": "Internal Compose utilities used by other modules",
-      "website": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.11.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/compose-ui#1.13.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -700,10 +680,10 @@
     },
     {
       "uniqueId": "androidx.core:core",
-      "artifactVersion": "1.19.0",
+      "artifactVersion": "1.20.0",
       "name": "Core",
       "description": "Provides backward-compatible implementations of Android platform APIs and features.",
-      "website": "https://developer.android.com/jetpack/androidx/releases/core#1.19.0",
+      "website": "https://developer.android.com/jetpack/androidx/releases/core#1.20.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -723,10 +703,10 @@
     },
     {
       "uniqueId": "androidx.core:core-ktx",
-      "artifactVersion": "1.19.0",
+      "artifactVersion": "1.20.0",
       "name": "Core Kotlin Extensions",
       "description": "Kotlin extensions for 'core' artifact",
-      "website": "https://developer.android.com/jetpack/androidx/releases/core#1.19.0",
+      "website": "https://developer.android.com/jetpack/androidx/releases/core#1.20.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -828,26 +808,6 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.documentfile:documentfile",
-      "artifactVersion": "1.0.0",
-      "name": "Support Document File",
-      "description": "The Support Library is a static library that you can add to your Android application in order to use APIs that are either not available for older platform versions or utility APIs that aren't a part of the framework APIs. Compatible on devices running API 14 or later.",
-      "website": "http://developer.android.com/tools/extras/support-library.html",
-      "developers": [
-        {
-          "name": "The Android Open Source Project"
-        }
-      ],
-      "scm": {
-        "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
-        "url": "http://source.android.com"
-      },
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "funding": []
-    },
-    {
       "uniqueId": "androidx.drawerlayout:drawerlayout",
       "artifactVersion": "1.0.0",
       "name": "Support Drawer Layout",
@@ -868,36 +828,19 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.dynamicanimation:dynamicanimation",
-      "artifactVersion": "1.0.0",
-      "name": "Support DynamicAnimation",
-      "description": "Physics-based animation in support library, where the animations are driven by physics force. You can use this Animation library to create smooth and realistic animations.",
-      "website": "http://developer.android.com/tools/extras/support-library.html",
-      "developers": [
-        {
-          "name": "The Android Open Source Project"
-        }
-      ],
-      "scm": {
-        "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
-        "url": "http://source.android.com"
-      },
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "funding": []
-    },
-    {
       "uniqueId": "androidx.emoji2:emoji2",
-      "artifactVersion": "1.4.0",
+      "artifactVersion": "1.7.0",
       "name": "Emoji2",
       "description": "Core library to enable emoji compatibility in Kitkat and newer devices to avoid the empty emoji characters.",
-      "website": "https://developer.android.com/jetpack/androidx/releases/emoji2#1.4.0",
+      "website": "https://developer.android.com/jetpack/androidx/releases/emoji2#1.7.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
         }
       ],
+      "organization": {
+        "name": "The Android Open Source Project"
+      },
       "scm": {
         "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
         "url": "https://cs.android.com/androidx/platform/frameworks/support"
@@ -909,15 +852,18 @@
     },
     {
       "uniqueId": "androidx.emoji2:emoji2-views-helper",
-      "artifactVersion": "1.4.0",
+      "artifactVersion": "1.7.0",
       "name": "Emoji2 Views Helper",
       "description": "Provide helper classes for Emoji2 views.",
-      "website": "https://developer.android.com/jetpack/androidx/releases/emoji2#1.4.0",
+      "website": "https://developer.android.com/jetpack/androidx/releases/emoji2#1.7.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
         }
       ],
+      "organization": {
+        "name": "The Android Open Source Project"
+      },
       "scm": {
         "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
         "url": "https://cs.android.com/androidx/platform/frameworks/support"
@@ -952,10 +898,10 @@
     },
     {
       "uniqueId": "androidx.fragment:fragment",
-      "artifactVersion": "1.2.5",
+      "artifactVersion": "1.6.2",
       "name": "Support fragment",
       "description": "The Support Library is a static library that you can add to your Android application in order to use APIs that are either not available for older platform versions or utility APIs that aren't a part of the framework APIs. Compatible on devices running API 14 or later.",
-      "website": "https://developer.android.com/jetpack/androidx",
+      "website": "https://developer.android.com/jetpack/androidx/releases/fragment#1.6.2",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -963,7 +909,7 @@
       ],
       "scm": {
         "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
-        "url": "http://source.android.com"
+        "url": "https://cs.android.com/androidx/platform/frameworks/support"
       },
       "licenses": [
         "Apache-2.0"
@@ -972,10 +918,33 @@
     },
     {
       "uniqueId": "androidx.graphics:graphics-path",
-      "artifactVersion": "1.0.1",
+      "artifactVersion": "1.1.0",
       "name": "Android Graphics Path",
       "description": "Query segment data for android.graphics.Path objects",
-      "website": "https://developer.android.com/jetpack/androidx/releases/graphics#1.0.1",
+      "website": "https://developer.android.com/jetpack/androidx/releases/graphics#1.1.0",
+      "developers": [
+        {
+          "name": "The Android Open Source Project"
+        }
+      ],
+      "organization": {
+        "name": "The Android Open Source Project"
+      },
+      "scm": {
+        "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
+        "url": "https://cs.android.com/androidx/platform/frameworks/support"
+      },
+      "licenses": [
+        "Apache-2.0"
+      ],
+      "funding": []
+    },
+    {
+      "uniqueId": "androidx.graphics:graphics-shapes",
+      "artifactVersion": "1.1.0",
+      "name": "Graphics Shapes",
+      "description": "create and render rounded polygonal shapes",
+      "website": "https://developer.android.com/jetpack/androidx/releases/graphics#1.1.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -1014,19 +983,22 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.legacy:legacy-support-core-utils",
-      "artifactVersion": "1.0.0",
-      "name": "Support core utils",
-      "description": "The Support Library is a static library that you can add to your Android application in order to use APIs that are either not available for older platform versions or utility APIs that aren't a part of the framework APIs. Compatible on devices running API 14 or later.",
-      "website": "http://developer.android.com/tools/extras/support-library.html",
+      "uniqueId": "androidx.lifecycle:lifecycle-common",
+      "artifactVersion": "2.11.0",
+      "name": "Lifecycle-Common",
+      "description": "Android Lifecycle-Common",
+      "website": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.11.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
         }
       ],
+      "organization": {
+        "name": "The Android Open Source Project"
+      },
       "scm": {
         "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
-        "url": "http://source.android.com"
+        "url": "https://cs.android.com/androidx/platform/frameworks/support"
       },
       "licenses": [
         "Apache-2.0"
@@ -1034,10 +1006,10 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.lifecycle:lifecycle-common-jvm",
+      "uniqueId": "androidx.lifecycle:lifecycle-common-java8",
       "artifactVersion": "2.11.0",
-      "name": "Lifecycle-Common",
-      "description": "Android Lifecycle-Common",
+      "name": "Lifecycle-Common for Java 8",
+      "description": "Android Lifecycle-Common for Java 8 Language",
       "website": "https://developer.android.com/jetpack/androidx/releases/lifecycle#2.11.0",
       "developers": [
         {
@@ -1149,7 +1121,7 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.lifecycle:lifecycle-runtime-android",
+      "uniqueId": "androidx.lifecycle:lifecycle-runtime",
       "artifactVersion": "2.11.0",
       "name": "Lifecycle Runtime",
       "description": "Android Lifecycle Runtime",
@@ -1172,7 +1144,7 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.lifecycle:lifecycle-runtime-compose-android",
+      "uniqueId": "androidx.lifecycle:lifecycle-runtime-compose",
       "artifactVersion": "2.11.0",
       "name": "Lifecycle Runtime Compose",
       "description": "Compose integration with Lifecycle",
@@ -1195,7 +1167,7 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.lifecycle:lifecycle-runtime-ktx-android",
+      "uniqueId": "androidx.lifecycle:lifecycle-runtime-ktx",
       "artifactVersion": "2.11.0",
       "name": "Lifecycle Kotlin Extensions",
       "description": "Kotlin extensions for 'lifecycle' artifact",
@@ -1218,7 +1190,7 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.lifecycle:lifecycle-viewmodel-android",
+      "uniqueId": "androidx.lifecycle:lifecycle-viewmodel",
       "artifactVersion": "2.11.0",
       "name": "Lifecycle ViewModel",
       "description": "Android Lifecycle ViewModel",
@@ -1264,7 +1236,7 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.lifecycle:lifecycle-viewmodel-savedstate-android",
+      "uniqueId": "androidx.lifecycle:lifecycle-viewmodel-savedstate",
       "artifactVersion": "2.11.0",
       "name": "Lifecycle ViewModel with SavedState",
       "description": "Android Lifecycle ViewModel",
@@ -1307,31 +1279,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.localbroadcastmanager:localbroadcastmanager",
-      "artifactVersion": "1.0.0",
-      "name": "Support Local Broadcast Manager",
-      "description": "The Support Library is a static library that you can add to your Android application in order to use APIs that are either not available for older platform versions or utility APIs that aren't a part of the framework APIs. Compatible on devices running API 14 or later.",
-      "website": "http://developer.android.com/tools/extras/support-library.html",
-      "developers": [
-        {
-          "name": "The Android Open Source Project"
-        }
-      ],
-      "scm": {
-        "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
-        "url": "http://source.android.com"
-      },
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "funding": []
-    },
-    {
-      "uniqueId": "androidx.navigationevent:navigationevent-android",
-      "artifactVersion": "1.1.2",
+      "uniqueId": "androidx.navigationevent:navigationevent",
+      "artifactVersion": "1.2.0",
       "name": "Navigation Event",
       "description": "Provides APIs to easily intercept platform navigation events, including swipes and clicks, to provide a consistent API surface for handling these events.",
-      "website": "https://developer.android.com/jetpack/androidx/releases/navigationevent#1.1.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/navigationevent#1.2.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -1350,11 +1302,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.navigationevent:navigationevent-compose-android",
-      "artifactVersion": "1.1.2",
+      "uniqueId": "androidx.navigationevent:navigationevent-compose",
+      "artifactVersion": "1.2.0",
       "name": "NavigationEvent Compose",
       "description": "Compose integration with NavigationEvent",
-      "website": "https://developer.android.com/jetpack/androidx/releases/navigationevent#1.1.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/navigationevent#1.2.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -1366,26 +1318,6 @@
       "scm": {
         "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
         "url": "https://cs.android.com/androidx/platform/frameworks/support"
-      },
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "funding": []
-    },
-    {
-      "uniqueId": "androidx.print:print",
-      "artifactVersion": "1.0.0",
-      "name": "Support Print",
-      "description": "The Support Library is a static library that you can add to your Android application in order to use APIs that are either not available for older platform versions or utility APIs that aren't a part of the framework APIs. Compatible on devices running API 14 or later.",
-      "website": "http://developer.android.com/tools/extras/support-library.html",
-      "developers": [
-        {
-          "name": "The Android Open Source Project"
-        }
-      ],
-      "scm": {
-        "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
-        "url": "http://source.android.com"
       },
       "licenses": [
         "Apache-2.0"
@@ -1436,11 +1368,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.savedstate:savedstate-android",
-      "artifactVersion": "1.4.0",
+      "uniqueId": "androidx.savedstate:savedstate",
+      "artifactVersion": "1.5.0",
       "name": "Saved State",
       "description": "Android Lifecycle Saved State",
-      "website": "https://developer.android.com/jetpack/androidx/releases/savedstate#1.4.0",
+      "website": "https://developer.android.com/jetpack/androidx/releases/savedstate#1.5.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -1459,11 +1391,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.savedstate:savedstate-compose-android",
-      "artifactVersion": "1.4.0",
+      "uniqueId": "androidx.savedstate:savedstate-compose",
+      "artifactVersion": "1.5.0",
       "name": "Saved State Compose",
       "description": "Compose integration with Saved State",
-      "website": "https://developer.android.com/jetpack/androidx/releases/savedstate#1.4.0",
+      "website": "https://developer.android.com/jetpack/androidx/releases/savedstate#1.5.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -1483,10 +1415,10 @@
     },
     {
       "uniqueId": "androidx.savedstate:savedstate-ktx",
-      "artifactVersion": "1.4.0",
+      "artifactVersion": "1.5.0",
       "name": "SavedState Kotlin Extensions",
       "description": "Kotlin extensions for 'savedstate' artifact",
-      "website": "https://developer.android.com/jetpack/androidx/releases/savedstate#1.4.0",
+      "website": "https://developer.android.com/jetpack/androidx/releases/savedstate#1.5.0",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -1505,11 +1437,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.sqlite:sqlite-android",
-      "artifactVersion": "2.6.2",
+      "uniqueId": "androidx.sqlite:sqlite",
+      "artifactVersion": "2.7.1",
       "name": "SQLite",
       "description": "SQLite API",
-      "website": "https://developer.android.com/jetpack/androidx/releases/sqlite#2.6.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/sqlite#2.7.1",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -1528,11 +1460,11 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.sqlite:sqlite-framework-android",
-      "artifactVersion": "2.6.2",
+      "uniqueId": "androidx.sqlite:sqlite-framework",
+      "artifactVersion": "2.7.1",
       "name": "SQLite Framework Integration",
       "description": "The implementation of SQLite library using the framework code.",
-      "website": "https://developer.android.com/jetpack/androidx/releases/sqlite#2.6.2",
+      "website": "https://developer.android.com/jetpack/androidx/releases/sqlite#2.7.1",
       "developers": [
         {
           "name": "The Android Open Source Project"
@@ -1584,29 +1516,6 @@
           "name": "The Android Open Source Project"
         }
       ],
-      "scm": {
-        "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
-        "url": "https://cs.android.com/androidx/platform/frameworks/support"
-      },
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "funding": []
-    },
-    {
-      "uniqueId": "androidx.transition:transition",
-      "artifactVersion": "1.6.0",
-      "name": "Transition",
-      "description": "Android Transition Support Library",
-      "website": "https://developer.android.com/jetpack/androidx/releases/transition#1.6.0",
-      "developers": [
-        {
-          "name": "The Android Open Source Project"
-        }
-      ],
-      "organization": {
-        "name": "The Android Open Source Project"
-      },
       "scm": {
         "connection": "scm:git:https://android.googlesource.com/platform/frameworks/support",
         "url": "https://cs.android.com/androidx/platform/frameworks/support"
@@ -1743,7 +1652,7 @@
       "funding": []
     },
     {
-      "uniqueId": "androidx.window:window-core-android",
+      "uniqueId": "androidx.window:window-core",
       "artifactVersion": "1.5.0",
       "name": "WindowManager Core",
       "description": "WindowManager Core Library.",
@@ -1767,7 +1676,7 @@
     },
     {
       "uniqueId": "app.cash.sqldelight:android-driver",
-      "artifactVersion": "2.3.2",
+      "artifactVersion": "2.4.1",
       "name": "SQLDelight Android Driver",
       "description": "Driver to support SQLDelight generated code on Android",
       "website": "https://github.com/sqldelight/sqldelight/",
@@ -1787,8 +1696,8 @@
       "funding": []
     },
     {
-      "uniqueId": "app.cash.sqldelight:async-extensions-jvm",
-      "artifactVersion": "2.3.2",
+      "uniqueId": "app.cash.sqldelight:async-extensions",
+      "artifactVersion": "2.4.1",
       "name": "SQLDelight Async Driver Extensions",
       "description": "Kotlin extensions for working with Async drivers",
       "website": "https://github.com/sqldelight/sqldelight/",
@@ -1808,8 +1717,8 @@
       "funding": []
     },
     {
-      "uniqueId": "app.cash.sqldelight:coroutines-extensions-jvm",
-      "artifactVersion": "2.3.2",
+      "uniqueId": "app.cash.sqldelight:coroutines-extensions",
+      "artifactVersion": "2.4.1",
       "name": "SQLDelight Coroutines Extensions",
       "description": "Kotlin extension functions to expose SQLDelight's Query as a Flow",
       "website": "https://github.com/sqldelight/sqldelight/",
@@ -1829,8 +1738,8 @@
       "funding": []
     },
     {
-      "uniqueId": "app.cash.sqldelight:runtime-jvm",
-      "artifactVersion": "2.3.2",
+      "uniqueId": "app.cash.sqldelight:runtime",
+      "artifactVersion": "2.4.1",
       "name": "SQLDelight Multiplatform Runtime (Experimental)",
       "description": "Multiplatform runtime library to support generated code",
       "website": "https://github.com/sqldelight/sqldelight/",
@@ -1850,7 +1759,7 @@
       "funding": []
     },
     {
-      "uniqueId": "co.touchlab:kermit-android",
+      "uniqueId": "co.touchlab:kermit",
       "artifactVersion": "2.0.3",
       "name": "Kermit",
       "description": "Kermit The Log",
@@ -1864,6 +1773,48 @@
         "connection": "scm:git:git://github.com/touchlab/Kermit.git",
         "developerConnection": "scm:git:git://github.com/touchlab/Kermit.git",
         "url": "https://github.com/touchlab/Kermit"
+      },
+      "licenses": [
+        "Apache-2.0"
+      ],
+      "funding": []
+    },
+    {
+      "uniqueId": "co.touchlab:kermit-core",
+      "artifactVersion": "2.0.3",
+      "name": "Kermit",
+      "description": "Kermit The Log",
+      "website": "https://github.com/touchlab/Kermit",
+      "developers": [
+        {
+          "name": "Kevin Galligan"
+        }
+      ],
+      "scm": {
+        "connection": "scm:git:git://github.com/touchlab/Kermit.git",
+        "developerConnection": "scm:git:git://github.com/touchlab/Kermit.git",
+        "url": "https://github.com/touchlab/Kermit"
+      },
+      "licenses": [
+        "Apache-2.0"
+      ],
+      "funding": []
+    },
+    {
+      "uniqueId": "com.charleskorn.kaml:kaml",
+      "artifactVersion": "0.79.0",
+      "name": "kaml",
+      "description": "YAML support for kotlinx.serialization",
+      "website": "https://github.com/charleskorn/kaml",
+      "developers": [
+        {
+          "name": "Charles Korn"
+        }
+      ],
+      "scm": {
+        "connection": "scm:git:git://github.com/charleskorn/kaml.git",
+        "developerConnection": "scm:git:ssh://github.com:charleskorn/kaml.git",
+        "url": "https://github.com/charleskorn/kaml"
       },
       "licenses": [
         "Apache-2.0"
@@ -1914,8 +1865,8 @@
       "funding": []
     },
     {
-      "uniqueId": "com.materialkolor:material-color-utilities-android",
-      "artifactVersion": "4.1.1",
+      "uniqueId": "com.materialkolor:material-color-utilities",
+      "artifactVersion": "6.1.0",
       "name": "MaterialKolor",
       "description": "Material You dynamic color for Compose Multiplatform",
       "website": "https://github.com/jordond/materialkolor",
@@ -1930,13 +1881,14 @@
         "url": "https://github.com/jordond/materialkolor"
       },
       "licenses": [
-        "MIT"
+        "MIT",
+        "Apache-2.0"
       ],
       "funding": []
     },
     {
-      "uniqueId": "com.mikepenz:aboutlibraries-core-android",
-      "artifactVersion": "15.0.3",
+      "uniqueId": "com.mikepenz:aboutlibraries-core",
+      "artifactVersion": "15.3.0",
       "name": "AboutLibraries Core Library",
       "description": "AboutLibraries automatically detects all dependencies of a project and collects their information including the license. Optionally visualising it via the provided ui components.",
       "website": "https://github.com/mikepenz/AboutLibraries",
@@ -1956,20 +1908,20 @@
       "funding": []
     },
     {
-      "uniqueId": "com.squareup.okhttp3:okhttp-android",
-      "artifactVersion": "5.3.2",
+      "uniqueId": "com.squareup.okhttp3:okhttp",
+      "artifactVersion": "5.5.1",
       "name": "okhttp",
-      "description": "Square\u2019s meticulous HTTP client for Java and Kotlin.",
-      "website": "https://square.github.io/okhttp/",
+      "description": "Square’s meticulous HTTP client for Java and Kotlin.",
+      "website": "https://lysine.dev/okhttp/",
       "developers": [
         {
           "name": "Square, Inc."
         }
       ],
       "scm": {
-        "connection": "scm:git:https://github.com/square/okhttp.git",
-        "developerConnection": "scm:git:ssh://git@github.com/square/okhttp.git",
-        "url": "https://github.com/square/okhttp"
+        "connection": "scm:git:https://github.com/lysine-dev/okhttp.git",
+        "developerConnection": "scm:git:ssh://git@github.com/lysine-dev/okhttp.git",
+        "url": "https://github.com/lysine-dev/okhttp"
       },
       "licenses": [
         "Apache-2.0"
@@ -1977,20 +1929,20 @@
       "funding": []
     },
     {
-      "uniqueId": "com.squareup.okio:okio-jvm",
-      "artifactVersion": "3.17.0",
+      "uniqueId": "com.squareup.okio:okio",
+      "artifactVersion": "3.19.0",
       "name": "okio",
       "description": "A modern I/O library for Android, Java, and Kotlin Multiplatform.",
-      "website": "https://github.com/square/okio/",
+      "website": "https://github.com/lysine-dev/okio/",
       "developers": [
         {
           "name": "Square, Inc."
         }
       ],
       "scm": {
-        "connection": "scm:git:git://github.com/square/okio.git",
-        "developerConnection": "scm:git:ssh://git@github.com/square/okio.git",
-        "url": "https://github.com/square/okio/"
+        "connection": "scm:git:git://github.com/lysine-dev/okio.git",
+        "developerConnection": "scm:git:ssh://git@github.com/lysine-dev/okio.git",
+        "url": "https://github.com/lysine-dev/okio/"
       },
       "licenses": [
         "Apache-2.0"
@@ -2123,8 +2075,8 @@
       "funding": []
     },
     {
-      "uniqueId": "dev.drewhamilton.poko:poko-annotations-jvm",
-      "artifactVersion": "0.21.1",
+      "uniqueId": "dev.drewhamilton.poko:poko-annotations",
+      "artifactVersion": "0.23.2",
       "name": "Poko Annotations",
       "description": "A Kotlin compiler plugin for generating equals, hashCode, and toString for plain old Kotlin objects.",
       "website": "https://github.com/drewhamilton/Poko",
@@ -2144,8 +2096,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.coil-kt.coil3:coil-android",
-      "artifactVersion": "3.5.0",
+      "uniqueId": "io.coil-kt.coil3:coil",
+      "artifactVersion": "3.7.0",
       "name": "coil",
       "description": "An image loading library for Android and Compose Multiplatform.",
       "website": "https://github.com/coil-kt/coil",
@@ -2165,8 +2117,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.coil-kt.coil3:coil-compose-android",
-      "artifactVersion": "3.5.0",
+      "uniqueId": "io.coil-kt.coil3:coil-compose",
+      "artifactVersion": "3.7.0",
       "name": "coil-compose",
       "description": "An image loading library for Android and Compose Multiplatform.",
       "website": "https://github.com/coil-kt/coil",
@@ -2186,8 +2138,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.coil-kt.coil3:coil-compose-core-android",
-      "artifactVersion": "3.5.0",
+      "uniqueId": "io.coil-kt.coil3:coil-compose-core",
+      "artifactVersion": "3.7.0",
       "name": "coil-compose-core",
       "description": "An image loading library for Android and Compose Multiplatform.",
       "website": "https://github.com/coil-kt/coil",
@@ -2207,8 +2159,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.coil-kt.coil3:coil-core-android",
-      "artifactVersion": "3.5.0",
+      "uniqueId": "io.coil-kt.coil3:coil-core",
+      "artifactVersion": "3.7.0",
       "name": "coil-core",
       "description": "An image loading library for Android and Compose Multiplatform.",
       "website": "https://github.com/coil-kt/coil",
@@ -2228,8 +2180,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.coil-kt.coil3:coil-network-core-android",
-      "artifactVersion": "3.5.0",
+      "uniqueId": "io.coil-kt.coil3:coil-network-core",
+      "artifactVersion": "3.7.0",
       "name": "coil-network-core",
       "description": "An image loading library for Android and Compose Multiplatform.",
       "website": "https://github.com/coil-kt/coil",
@@ -2249,8 +2201,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.coil-kt.coil3:coil-network-ktor3-android",
-      "artifactVersion": "3.5.0",
+      "uniqueId": "io.coil-kt.coil3:coil-network-ktor3",
+      "artifactVersion": "3.7.0",
       "name": "coil-network-ktor3",
       "description": "An image loading library for Android and Compose Multiplatform.",
       "website": "https://github.com/coil-kt/coil",
@@ -2270,8 +2222,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.github.dokar3:quickjs-kt-android",
-      "artifactVersion": "1.0.5",
+      "uniqueId": "io.github.dokar3:quickjs-kt",
+      "artifactVersion": "1.1.4",
       "name": "quickjs-kt",
       "description": "A QuickJS binding for idiomatic Kotlin, with Async/DSL/ES Modules support.",
       "website": "https://github.com/dokar3/quickjs-kt",
@@ -2291,7 +2243,7 @@
       "funding": []
     },
     {
-      "uniqueId": "io.github.kevinnzou:compose-webview-multiplatform-android",
+      "uniqueId": "io.github.kevinnzou:compose-webview-multiplatform",
       "artifactVersion": "2.0.3",
       "name": "Compose WebView Multiplatform",
       "description": "WebView for JetBrains Compose Multiplatform",
@@ -2312,8 +2264,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-client-content-negotiation-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-client-content-negotiation",
+      "artifactVersion": "3.6.3",
       "name": "ktor-client-content-negotiation",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2332,8 +2284,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-client-core-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-client-core",
+      "artifactVersion": "3.6.3",
       "name": "ktor-client-core",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2352,8 +2304,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-client-encoding-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-client-encoding",
+      "artifactVersion": "3.6.3",
       "name": "ktor-client-encoding",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2372,8 +2324,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-client-logging-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-client-logging",
+      "artifactVersion": "3.6.3",
       "name": "ktor-client-logging",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2392,8 +2344,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-client-okhttp-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-client-okhttp",
+      "artifactVersion": "3.6.3",
       "name": "ktor-client-okhttp",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2412,8 +2364,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-events-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-events",
+      "artifactVersion": "3.6.3",
       "name": "ktor-events",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2432,28 +2384,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-http-cio-jvm",
-      "artifactVersion": "3.5.1",
-      "name": "ktor-http-cio",
-      "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
-      "website": "https://github.com/ktorio/ktor",
-      "developers": [
-        {
-          "name": "Jetbrains Team",
-          "organisationUrl": "https://www.jetbrains.com"
-        }
-      ],
-      "scm": {
-        "url": "https://github.com/ktorio/ktor.git"
-      },
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "funding": []
-    },
-    {
-      "uniqueId": "io.ktor:ktor-http-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-http",
+      "artifactVersion": "3.6.3",
       "name": "ktor-http",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2472,8 +2404,28 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-io-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-http-cio",
+      "artifactVersion": "3.6.3",
+      "name": "ktor-http-cio",
+      "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
+      "website": "https://github.com/ktorio/ktor",
+      "developers": [
+        {
+          "name": "Jetbrains Team",
+          "organisationUrl": "https://www.jetbrains.com"
+        }
+      ],
+      "scm": {
+        "url": "https://github.com/ktorio/ktor.git"
+      },
+      "licenses": [
+        "Apache-2.0"
+      ],
+      "funding": []
+    },
+    {
+      "uniqueId": "io.ktor:ktor-io",
+      "artifactVersion": "3.6.3",
       "name": "ktor-io",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2492,8 +2444,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-network-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-network",
+      "artifactVersion": "3.6.3",
       "name": "ktor-network",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2512,8 +2464,28 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-serialization-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-openapi-schema",
+      "artifactVersion": "3.6.3",
+      "name": "ktor-openapi-schema",
+      "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
+      "website": "https://github.com/ktorio/ktor",
+      "developers": [
+        {
+          "name": "Jetbrains Team",
+          "organisationUrl": "https://www.jetbrains.com"
+        }
+      ],
+      "scm": {
+        "url": "https://github.com/ktorio/ktor.git"
+      },
+      "licenses": [
+        "Apache-2.0"
+      ],
+      "funding": []
+    },
+    {
+      "uniqueId": "io.ktor:ktor-serialization",
+      "artifactVersion": "3.6.3",
       "name": "ktor-serialization",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2532,28 +2504,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-serialization-kotlinx-json-jvm",
-      "artifactVersion": "3.5.1",
-      "name": "ktor-serialization-kotlinx-json",
-      "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
-      "website": "https://github.com/ktorio/ktor",
-      "developers": [
-        {
-          "name": "Jetbrains Team",
-          "organisationUrl": "https://www.jetbrains.com"
-        }
-      ],
-      "scm": {
-        "url": "https://github.com/ktorio/ktor.git"
-      },
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "funding": []
-    },
-    {
-      "uniqueId": "io.ktor:ktor-serialization-kotlinx-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-serialization-kotlinx",
+      "artifactVersion": "3.6.3",
       "name": "ktor-serialization-kotlinx",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2572,8 +2524,28 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-sse-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-serialization-kotlinx-json",
+      "artifactVersion": "3.6.3",
+      "name": "ktor-serialization-kotlinx-json",
+      "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
+      "website": "https://github.com/ktorio/ktor",
+      "developers": [
+        {
+          "name": "Jetbrains Team",
+          "organisationUrl": "https://www.jetbrains.com"
+        }
+      ],
+      "scm": {
+        "url": "https://github.com/ktorio/ktor.git"
+      },
+      "licenses": [
+        "Apache-2.0"
+      ],
+      "funding": []
+    },
+    {
+      "uniqueId": "io.ktor:ktor-sse",
+      "artifactVersion": "3.6.3",
       "name": "ktor-sse",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2592,8 +2564,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-utils-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-utils",
+      "artifactVersion": "3.6.3",
       "name": "ktor-utils",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2612,8 +2584,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-websocket-serialization-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-websocket-serialization",
+      "artifactVersion": "3.6.3",
       "name": "ktor-websocket-serialization",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2632,8 +2604,8 @@
       "funding": []
     },
     {
-      "uniqueId": "io.ktor:ktor-websockets-jvm",
-      "artifactVersion": "3.5.1",
+      "uniqueId": "io.ktor:ktor-websockets",
+      "artifactVersion": "3.6.3",
       "name": "ktor-websockets",
       "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
       "website": "https://github.com/ktorio/ktor",
@@ -2645,6 +2617,55 @@
       ],
       "scm": {
         "url": "https://github.com/ktorio/ktor.git"
+      },
+      "licenses": [
+        "Apache-2.0"
+      ],
+      "funding": []
+    },
+    {
+      "uniqueId": "it.krzeminski:snakeyaml-engine-kmp",
+      "artifactVersion": "3.1.1",
+      "name": "SnakeYAML Engine KMP",
+      "description": "SnakeYAML Engine KMP is a YAML 1.2 processor for Kotlin Multiplatform",
+      "website": "https://github.com/krzema12/snakeyaml-engine-kmp/",
+      "developers": [
+        {},
+        {
+          "name": "Piotr Krzemiński"
+        }
+      ],
+      "scm": {
+        "connection": "scm:git:https://github.com/krzema12/snakeyaml-engine-kmp/",
+        "developerConnection": "scm:git:https://github.com/krzema12/",
+        "url": "https://github.com/krzema12/snakeyaml-engine-kmp"
+      },
+      "licenses": [
+        "Apache-2.0"
+      ],
+      "funding": []
+    },
+    {
+      "uniqueId": "net.thauvin.erik.urlencoder:urlencoder-lib",
+      "artifactVersion": "1.6.0",
+      "name": "UrlEncoder for Kotlin Multiplatform",
+      "description": "A simple defensive library to encode/decode URL components",
+      "website": "https://github.com/ethauvin/urlencoder",
+      "developers": [
+        {
+          "name": "Erik C. Thauvin"
+        },
+        {
+          "name": "Adam"
+        },
+        {
+          "name": "Geert Bevin"
+        }
+      ],
+      "scm": {
+        "connection": "scm:git://github.com/ethauvin/urlencoder.git",
+        "developerConnection": "scm:git@github.com:ethauvin/urlencoder.git",
+        "url": "https://github.com/ethauvin/urlencoder"
       },
       "licenses": [
         "Apache-2.0"
@@ -2779,7 +2800,7 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.androidx.lifecycle:lifecycle-common-jvm",
+      "uniqueId": "org.jetbrains.androidx.lifecycle:lifecycle-common",
       "artifactVersion": "2.11.0",
       "name": "Lifecycle-Common",
       "description": "Android Lifecycle-Common",
@@ -2801,7 +2822,7 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.androidx.lifecycle:lifecycle-runtime-android",
+      "uniqueId": "org.jetbrains.androidx.lifecycle:lifecycle-runtime",
       "artifactVersion": "2.11.0",
       "name": "Lifecycle Runtime",
       "description": "Android Lifecycle Runtime",
@@ -2823,7 +2844,7 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose-android",
+      "uniqueId": "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose",
       "artifactVersion": "2.11.0",
       "name": "Lifecycle Runtime Compose",
       "description": "Compose integration with Lifecycle",
@@ -2845,31 +2866,9 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-android",
+      "uniqueId": "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel",
       "artifactVersion": "2.11.0",
       "name": "Lifecycle ViewModel",
-      "description": "Android Lifecycle ViewModel",
-      "website": "https://github.com/JetBrains/compose-multiplatform",
-      "developers": [
-        {
-          "name": "Compose Multiplatform Team",
-          "organisationUrl": "https://www.jetbrains.com"
-        }
-      ],
-      "scm": {
-        "connection": "scm:git:https://github.com/JetBrains/compose-multiplatform.git",
-        "developerConnection": "scm:git:https://github.com/JetBrains/compose-multiplatform.git",
-        "url": "https://github.com/JetBrains/compose-multiplatform"
-      },
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "funding": []
-    },
-    {
-      "uniqueId": "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-savedstate-android",
-      "artifactVersion": "2.11.0",
-      "name": "Lifecycle ViewModel with SavedState",
       "description": "Android Lifecycle ViewModel",
       "website": "https://github.com/JetBrains/compose-multiplatform",
       "developers": [
@@ -2934,7 +2933,7 @@
     },
     {
       "uniqueId": "org.jetbrains.compose.animation:animation",
-      "artifactVersion": "1.11.1",
+      "artifactVersion": "1.13.0",
       "name": "Compose Animation",
       "description": "Compose animation library",
       "website": "https://github.com/JetBrains/compose-multiplatform",
@@ -2956,7 +2955,7 @@
     },
     {
       "uniqueId": "org.jetbrains.compose.animation:animation-core",
-      "artifactVersion": "1.11.1",
+      "artifactVersion": "1.13.0",
       "name": "Compose Animation Core",
       "description": "Animation engine and animation primitives that are the building blocks of the Compose animation library",
       "website": "https://github.com/JetBrains/compose-multiplatform",
@@ -2977,8 +2976,8 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.compose.components:components-resources-android",
-      "artifactVersion": "1.11.1",
+      "uniqueId": "org.jetbrains.compose.components:components-resources",
+      "artifactVersion": "1.13.0",
       "name": "Resources for Compose JB",
       "description": "Resources for Compose JB",
       "website": "https://github.com/JetBrains/compose-multiplatform",
@@ -2999,8 +2998,8 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.compose.components:components-ui-tooling-preview-android",
-      "artifactVersion": "1.11.1",
+      "uniqueId": "org.jetbrains.compose.components:components-ui-tooling-preview",
+      "artifactVersion": "1.13.0",
       "name": "Experimental Compose Multiplatform tooling library API. This library provides the API required to declare @Preview composables in user apps.",
       "description": "Experimental Compose Multiplatform tooling library API. This library provides the API required to declare @Preview composables in user apps.",
       "website": "https://github.com/JetBrains/compose-multiplatform",
@@ -3022,7 +3021,7 @@
     },
     {
       "uniqueId": "org.jetbrains.compose.foundation:foundation",
-      "artifactVersion": "1.11.1",
+      "artifactVersion": "1.13.0",
       "name": "Compose Foundation",
       "description": "Higher level abstractions of the Compose UI primitives. This library is design system agnostic, providing the high-level building blocks for both application and design-system developers",
       "website": "https://github.com/JetBrains/compose-multiplatform",
@@ -3044,7 +3043,7 @@
     },
     {
       "uniqueId": "org.jetbrains.compose.foundation:foundation-layout",
-      "artifactVersion": "1.11.1",
+      "artifactVersion": "1.13.0",
       "name": "Compose Layouts",
       "description": "Compose layout implementations",
       "website": "https://github.com/JetBrains/compose-multiplatform",
@@ -3065,32 +3064,10 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.compose.material:material",
-      "artifactVersion": "1.11.1",
-      "name": "Compose Material Components",
-      "description": "Compose Material Design Components library",
-      "website": "https://github.com/JetBrains/compose-multiplatform",
-      "developers": [
-        {
-          "name": "Compose Multiplatform Team",
-          "organisationUrl": "https://www.jetbrains.com"
-        }
-      ],
-      "scm": {
-        "connection": "scm:git:https://github.com/JetBrains/compose-multiplatform.git",
-        "developerConnection": "scm:git:https://github.com/JetBrains/compose-multiplatform.git",
-        "url": "https://github.com/JetBrains/compose-multiplatform"
-      },
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "funding": []
-    },
-    {
-      "uniqueId": "org.jetbrains.compose.material:material-ripple",
-      "artifactVersion": "1.11.1",
-      "name": "Compose Material Ripple",
-      "description": "Material ripple used to build interactive components",
+      "uniqueId": "org.jetbrains.compose.material3:material3-window-size-class",
+      "artifactVersion": "1.13.0",
+      "name": "Compose Material 3 Window Size Class",
+      "description": "Provides window size classes for building responsive UIs",
       "website": "https://github.com/JetBrains/compose-multiplatform",
       "developers": [
         {
@@ -3110,7 +3087,7 @@
     },
     {
       "uniqueId": "org.jetbrains.compose.runtime:runtime",
-      "artifactVersion": "1.11.1",
+      "artifactVersion": "1.13.0",
       "name": "Compose Runtime",
       "description": "Tree composition support for code generated by the Compose compiler plugin and corresponding public API",
       "website": "https://github.com/JetBrains/compose-multiplatform",
@@ -3132,7 +3109,7 @@
     },
     {
       "uniqueId": "org.jetbrains.compose.runtime:runtime-saveable",
-      "artifactVersion": "1.11.1",
+      "artifactVersion": "1.13.0",
       "name": "Compose Saveable",
       "description": "Compose components that allow saving and restoring the local ui state",
       "website": "https://github.com/JetBrains/compose-multiplatform",
@@ -3154,7 +3131,7 @@
     },
     {
       "uniqueId": "org.jetbrains.compose.ui:ui",
-      "artifactVersion": "1.11.1",
+      "artifactVersion": "1.13.0",
       "name": "Compose UI",
       "description": "Compose UI primitives. This library contains the primitives that form the Compose UI Toolkit, such as drawing, measurement and layout.",
       "website": "https://github.com/JetBrains/compose-multiplatform",
@@ -3176,7 +3153,7 @@
     },
     {
       "uniqueId": "org.jetbrains.compose.ui:ui-geometry",
-      "artifactVersion": "1.11.1",
+      "artifactVersion": "1.13.0",
       "name": "Compose Geometry",
       "description": "Compose classes related to dimensions without units",
       "website": "https://github.com/JetBrains/compose-multiplatform",
@@ -3198,7 +3175,7 @@
     },
     {
       "uniqueId": "org.jetbrains.compose.ui:ui-graphics",
-      "artifactVersion": "1.11.1",
+      "artifactVersion": "1.13.0",
       "name": "Compose Graphics",
       "description": "Compose graphics",
       "website": "https://github.com/JetBrains/compose-multiplatform",
@@ -3220,7 +3197,7 @@
     },
     {
       "uniqueId": "org.jetbrains.compose.ui:ui-text",
-      "artifactVersion": "1.11.1",
+      "artifactVersion": "1.13.0",
       "name": "Compose UI Text",
       "description": "Compose Text primitives and utilities",
       "website": "https://github.com/JetBrains/compose-multiplatform",
@@ -3242,7 +3219,7 @@
     },
     {
       "uniqueId": "org.jetbrains.compose.ui:ui-unit",
-      "artifactVersion": "1.11.1",
+      "artifactVersion": "1.13.0",
       "name": "Compose Unit",
       "description": "Compose classes for simple units",
       "website": "https://github.com/JetBrains/compose-multiplatform",
@@ -3264,7 +3241,7 @@
     },
     {
       "uniqueId": "org.jetbrains.compose.ui:ui-util",
-      "artifactVersion": "1.11.1",
+      "artifactVersion": "1.13.0",
       "name": "Compose Util",
       "description": "Internal Compose utilities used by other modules",
       "website": "https://github.com/JetBrains/compose-multiplatform",
@@ -3286,7 +3263,7 @@
     },
     {
       "uniqueId": "org.jetbrains.kotlin:kotlin-stdlib",
-      "artifactVersion": "2.4.10",
+      "artifactVersion": "2.5.0",
       "name": "Kotlin Stdlib",
       "description": "Kotlin Standard Library",
       "website": "https://kotlinlang.org/",
@@ -3347,7 +3324,7 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm",
+      "uniqueId": "org.jetbrains.kotlinx:kotlinx-coroutines-core",
       "artifactVersion": "1.11.0",
       "name": "kotlinx-coroutines-core",
       "description": "Coroutines support libraries for Kotlin",
@@ -3387,8 +3364,8 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.kotlinx:kotlinx-datetime-jvm",
-      "artifactVersion": "0.8.0",
+      "uniqueId": "org.jetbrains.kotlinx:kotlinx-datetime",
+      "artifactVersion": "0.9.1",
       "name": "kotlinx-datetime",
       "description": "Kotlin Datetime Library",
       "website": "https://github.com/Kotlin/kotlinx-datetime",
@@ -3407,8 +3384,8 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.kotlinx:kotlinx-io-bytestring-jvm",
-      "artifactVersion": "0.9.0",
+      "uniqueId": "org.jetbrains.kotlinx:kotlinx-io-bytestring",
+      "artifactVersion": "0.9.3",
       "name": "kotlinx-io-bytestring",
       "description": "IO support for Kotlin",
       "website": "https://github.com/Kotlin/kotlinx-io",
@@ -3427,8 +3404,8 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.kotlinx:kotlinx-io-core-jvm",
-      "artifactVersion": "0.9.0",
+      "uniqueId": "org.jetbrains.kotlinx:kotlinx-io-core",
+      "artifactVersion": "0.9.3",
       "name": "kotlinx-io-core",
       "description": "IO support for Kotlin",
       "website": "https://github.com/Kotlin/kotlinx-io",
@@ -3448,7 +3425,7 @@
     },
     {
       "uniqueId": "org.jetbrains.kotlinx:kotlinx-serialization-bom",
-      "artifactVersion": "1.11.0",
+      "artifactVersion": "1.13.0",
       "name": "kotlinx-serialization-bom",
       "description": "Kotlin multiplatform serialization runtime library",
       "website": "https://github.com/Kotlin/kotlinx.serialization",
@@ -3467,8 +3444,8 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm",
-      "artifactVersion": "1.11.0",
+      "uniqueId": "org.jetbrains.kotlinx:kotlinx-serialization-core",
+      "artifactVersion": "1.13.0",
       "name": "kotlinx-serialization-core",
       "description": "Kotlin multiplatform serialization runtime library",
       "website": "https://github.com/Kotlin/kotlinx.serialization",
@@ -3487,9 +3464,9 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.kotlinx:kotlinx-serialization-json-io-jvm",
-      "artifactVersion": "1.11.0",
-      "name": "kotlinx-serialization-json-io",
+      "uniqueId": "org.jetbrains.kotlinx:kotlinx-serialization-json",
+      "artifactVersion": "1.13.0",
+      "name": "kotlinx-serialization-json",
       "description": "Kotlin multiplatform serialization runtime library",
       "website": "https://github.com/Kotlin/kotlinx.serialization",
       "developers": [
@@ -3507,9 +3484,9 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm",
-      "artifactVersion": "1.11.0",
-      "name": "kotlinx-serialization-json",
+      "uniqueId": "org.jetbrains.kotlinx:kotlinx-serialization-json-io",
+      "artifactVersion": "1.13.0",
+      "name": "kotlinx-serialization-json-io",
       "description": "Kotlin multiplatform serialization runtime library",
       "website": "https://github.com/Kotlin/kotlinx.serialization",
       "developers": [
@@ -3550,7 +3527,7 @@
     },
     {
       "uniqueId": "org.jsoup:jsoup",
-      "artifactVersion": "1.22.2",
+      "artifactVersion": "1.24.1",
       "name": "jsoup Java HTML Parser",
       "description": "jsoup is a Java library that simplifies working with real-world HTML and XML. It offers an easy-to-use API for URL fetching, data parsing, extraction, and manipulation using DOM API methods, CSS, and xpath selectors. jsoup implements the WHATWG HTML5 specification, and parses HTML to the same DOM as modern browsers.",
       "website": "https://jsoup.org/",
@@ -3595,7 +3572,7 @@
     },
     {
       "uniqueId": "org.slf4j:slf4j-api",
-      "artifactVersion": "2.0.18",
+      "artifactVersion": "2.0.20",
       "name": "SLF4J API Module",
       "description": "The slf4j API",
       "website": "http://www.slf4j.org",
@@ -3619,7 +3596,7 @@
     },
     {
       "uniqueId": "org.tukaani:xz",
-      "artifactVersion": "1.12",
+      "artifactVersion": "1.13",
       "name": "XZ for Java",
       "description": "XZ data compression",
       "website": "https://tukaani.org/xz/java.html",
@@ -3638,8 +3615,8 @@
       "funding": []
     },
     {
-      "uniqueId": "top.yukonga.miuix.kmp:miuix-blur-android",
-      "artifactVersion": "0.9.3",
+      "uniqueId": "top.yukonga.miuix.kmp:miuix-blur",
+      "artifactVersion": "0.9.5-rc06",
       "name": "miuix-blur",
       "description": "Blur effect library for Miuix",
       "website": "https://github.com/compose-miuix-ui/miuix",
@@ -3658,8 +3635,8 @@
       "funding": []
     },
     {
-      "uniqueId": "top.yukonga.miuix.kmp:miuix-core-android",
-      "artifactVersion": "0.9.3",
+      "uniqueId": "top.yukonga.miuix.kmp:miuix-core",
+      "artifactVersion": "0.9.5-rc06",
       "name": "miuix-core",
       "description": "Core utilities for Miuix",
       "website": "https://github.com/compose-miuix-ui/miuix",
@@ -3678,10 +3655,10 @@
       "funding": []
     },
     {
-      "uniqueId": "top.yukonga.miuix.kmp:miuix-icons-android",
-      "artifactVersion": "0.9.3",
-      "name": "miuix-icons",
-      "description": "Extended icon library for Miuix",
+      "uniqueId": "top.yukonga.miuix.kmp:miuix-glass",
+      "artifactVersion": "0.9.5-rc06",
+      "name": "miuix-glass",
+      "description": "Glass material library for Miuix",
       "website": "https://github.com/compose-miuix-ui/miuix",
       "developers": [
         {
@@ -3698,8 +3675,48 @@
       "funding": []
     },
     {
-      "uniqueId": "top.yukonga.miuix.kmp:miuix-preference-android",
-      "artifactVersion": "0.9.3",
+      "uniqueId": "top.yukonga.miuix.kmp:miuix-icons-symbol",
+      "artifactVersion": "0.9.5-rc06",
+      "name": "miuix-icons-symbol",
+      "description": "Built-in variable symbol icon library for Miuix",
+      "website": "https://github.com/compose-miuix-ui/miuix",
+      "developers": [
+        {
+          "name": "compose-miuix-ui"
+        }
+      ],
+      "scm": {
+        "connection": "https://github.com/compose-miuix-ui/miuix.git",
+        "url": "https://github.com/compose-miuix-ui/miuix"
+      },
+      "licenses": [
+        "Apache-2.0"
+      ],
+      "funding": []
+    },
+    {
+      "uniqueId": "top.yukonga.miuix.kmp:miuix-material",
+      "artifactVersion": "0.9.5-rc06",
+      "name": "miuix-material",
+      "description": "Material and render primitives for Miuix",
+      "website": "https://github.com/compose-miuix-ui/miuix",
+      "developers": [
+        {
+          "name": "compose-miuix-ui"
+        }
+      ],
+      "scm": {
+        "connection": "https://github.com/compose-miuix-ui/miuix.git",
+        "url": "https://github.com/compose-miuix-ui/miuix"
+      },
+      "licenses": [
+        "Apache-2.0"
+      ],
+      "funding": []
+    },
+    {
+      "uniqueId": "top.yukonga.miuix.kmp:miuix-preference",
+      "artifactVersion": "0.9.5-rc06",
       "name": "miuix-preference",
       "description": "Preference components for Miuix",
       "website": "https://github.com/compose-miuix-ui/miuix",
@@ -3718,28 +3735,8 @@
       "funding": []
     },
     {
-      "uniqueId": "top.yukonga.miuix.kmp:miuix-shader-android",
-      "artifactVersion": "0.9.3",
-      "name": "miuix-shader",
-      "description": "Runtime shader abstraction for Miuix",
-      "website": "https://github.com/compose-miuix-ui/miuix",
-      "developers": [
-        {
-          "name": "compose-miuix-ui"
-        }
-      ],
-      "scm": {
-        "connection": "https://github.com/compose-miuix-ui/miuix.git",
-        "url": "https://github.com/compose-miuix-ui/miuix"
-      },
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "funding": []
-    },
-    {
-      "uniqueId": "top.yukonga.miuix.kmp:miuix-squircle-android",
-      "artifactVersion": "0.9.3",
+      "uniqueId": "top.yukonga.miuix.kmp:miuix-squircle",
+      "artifactVersion": "0.9.5-rc06",
       "name": "miuix-squircle",
       "description": "Squircle corner library for Miuix",
       "website": "https://github.com/compose-miuix-ui/miuix",
@@ -3758,8 +3755,8 @@
       "funding": []
     },
     {
-      "uniqueId": "top.yukonga.miuix.kmp:miuix-ui-android",
-      "artifactVersion": "0.9.3",
+      "uniqueId": "top.yukonga.miuix.kmp:miuix-ui",
+      "artifactVersion": "0.9.5-rc06",
       "name": "miuix-ui",
       "description": "A UI library for Compose Multiplatform",
       "website": "https://github.com/compose-miuix-ui/miuix",

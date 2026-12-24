@@ -16,6 +16,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# Started from PowerShell 7 (as on GitHub runners), Windows PowerShell inherits its module path and can
+# no longer load Get-FileHash or Get-AuthenticodeSignature. Only the built-in modules are needed here.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
 
 $appImage = (Resolve-Path -LiteralPath $AppImageDirectory).Path
 foreach ($requiredFile in @('Venera.exe', 'app/Venera.cfg', 'runtime/bin/server/jvm.dll')) {

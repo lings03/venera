@@ -26,7 +26,9 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,13 +41,16 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import okio.FileSystem
 import kotlin.io.encoding.Base64
 import kotlin.time.Clock
@@ -82,7 +87,8 @@ data class DataSyncConfig(
         }
         val url = URLBuilder(server)
         val directory = url.encodedPath.trimEnd('/')
-        url.encodedPath = if (directory.endsWith("/venera")) directory else "$directory/venera"
+        // A folder the user already named venera (any letter case) is the sync folder itself.
+        url.encodedPath = if (directory.endsWith("/venera", ignoreCase = true)) directory else "$directory/venera"
         return copy(serverUrl = url.buildString())
     }
 }
@@ -113,6 +119,9 @@ class DataSyncService(
     private var startupDownloadJob: Job? = null
     private var autoUploadJob: Job? = null
     private var started = false
+
+    // Chunk hashes per manifest name, so cleanup does not fetch the same manifest again.
+    private val manifestChunks = HashMap<String, Set<String>>()
 
     val status: StateFlow<DataSyncStatus> = mutableStatus.asStateFlow()
 
@@ -247,7 +256,16 @@ class DataSyncService(
     ): DataSyncOutcome {
         val state = syncState(config)
         val revision = nextSyncRevision(state.revision, remoteFiles)
-        val payload = createSnapshot(forUpload = true)
+        val snapshot = SyncChunks.split(createSnapshot(forUpload = true).toJsonObject())
+        val storedChunks = remoteChunks(config)
+        val storedHashes = storedChunks.mapTo(hashSetOf(), RemoteSyncChunk::hash)
+        val missing = snapshot.chunks.filterKeys { hash -> hash !in storedHashes }
+        uploadChunks(config, missing)
+        AppLogger.info(
+            "DataSync",
+            "Uploaded ${missing.size} of ${snapshot.chunks.size} chunks " +
+                "(${missing.values.sumOf(String::length) / 1_024} KiB before compression)",
+        )
         val now = Clock.System.now().toEpochMilliseconds()
         val fileName =
             SyncFileNames.format(
@@ -255,18 +273,20 @@ class DataSyncService(
                 epochMillis = now,
                 deviceTag = SyncFileNames.deviceTag(settingsStore.settings.value.deviceId),
             )
+        // Chunks first: a manifest must never be visible before everything it names.
         val response =
             networkClient.request(
                 NetworkRequest(
                     url = config.fileUrl(fileName),
                     method = "PUT",
                     headers = config.headers() + ("Content-Type" to "application/json; charset=utf-8"),
-                    body = AppJson.encodeToString(DataSyncPayload.serializer(), payload).encodeToByteArray(),
+                    body = SyncChunks.encodeManifest(snapshot.manifest),
                     timeoutMillis = WEB_DAV_TIMEOUT,
                     isWebDav = true,
                 ),
             )
         require(response.status in 200..299) { "Data upload failed (HTTP ${response.status})" }
+        manifestChunks[fileName] = snapshot.manifest.chunkHashes
         val putEtag =
             response.headers.entries
                 .firstOrNull { (key, _) -> key.equals("ETag", ignoreCase = true) }
@@ -282,6 +302,7 @@ class DataSyncService(
         files.firstOrNull { file -> file.name == fileName }?.etag?.let { etag ->
             saveSyncState(SyncRevisionState(config.stateKey(), revision, fileName, etag))
         }
+        var pruned = false
         while (files.size > MAX_REMOTE_FILES) {
             val expired = files.removeAt(0)
             if (expired.name == fileName) continue
@@ -297,6 +318,16 @@ class DataSyncService(
                 )
             if (deletion.status !in 200..299 && deletion.status != 404) {
                 AppLogger.warning("DataSync", "Could not remove old remote snapshot ${expired.name}")
+            } else {
+                manifestChunks.remove(expired.name)
+                pruned = true
+            }
+        }
+        if (pruned) {
+            // Cleanup never fails an upload that already succeeded; leftovers go on the next pass.
+            runCatching { removeUnreferencedChunks(config, files, storedChunks, now) }.onFailure { error ->
+                if (error is CancellationException) throw error
+                AppLogger.warning("DataSync", "Could not remove unused sync chunks", error)
             }
         }
         settingsStore.update { settings -> settings.copy(lastSyncTime = now) }
@@ -307,6 +338,7 @@ class DataSyncService(
     suspend fun download(): AppResult<DataSyncOutcome> =
         operation(DataSyncPhase.Downloading) {
             val config = requireConfig()
+            ensureRemoteDirectory(config)
             downloadLocked(config, listRemoteFiles(config))
         }
 
@@ -340,7 +372,12 @@ class DataSyncService(
                 ),
             )
         require(response.status in 200..299) { "Data download failed (HTTP ${response.status})" }
-        if (response.body.isZip()) {
+        val remoteSnapshot: DataSyncPayload
+        val localBackup: DataSyncPayload
+        if (remote.isManifest) {
+            localBackup = createSnapshot(forUpload = false)
+            remoteSnapshot = assembleRemoteSnapshot(config, SyncChunks.decodeManifest(response.body), localBackup)
+        } else if (response.body.isZip()) {
             // Legacy whole-app archives cannot apply selective settings safely. Never stage a
             // restore that would silently overwrite a category this device keeps local.
             if (SyncExclusions.parse(settingsStore.settings.value.disableSyncFields).isNotEmpty()) {
@@ -365,13 +402,13 @@ class DataSyncService(
                     throw staged.throwable ?: IllegalStateException(staged.message)
                 }
             }
+        } else {
+            remoteSnapshot = AppJson.decodeFromString<DataSyncPayload>(response.body.decodeToString())
+            localBackup = createSnapshot(forUpload = false)
         }
-
-        val remoteSnapshot = AppJson.decodeFromString<DataSyncPayload>(response.body.decodeToString())
         require(remoteSnapshot.formatVersion <= CURRENT_FORMAT_VERSION) {
             "The remote sync format is newer than this app"
         }
-        val localBackup = createSnapshot(forUpload = false)
         if (remoteSnapshot == localBackup) {
             saveSyncState(state.recording(remote))
             settingsStore.update { settings -> settings.copy(lastSyncTime = remote.timestamp) }
@@ -719,6 +756,165 @@ class DataSyncService(
         return parsePropfindSyncFiles(response.body.decodeToString())
     }
 
+    /** Chunks stored on the server, creating the chunk directory on first use. */
+    private suspend fun remoteChunks(config: DataSyncConfig): List<RemoteSyncChunk> {
+        val response =
+            networkClient.request(
+                NetworkRequest(
+                    url = config.chunkDirectoryUrl(),
+                    method = "PROPFIND",
+                    headers = config.headers() + ("Depth" to "1"),
+                    textBody = PROPFIND_BODY,
+                    timeoutMillis = WEB_DAV_TIMEOUT,
+                    isWebDav = true,
+                ),
+            )
+        if (response.status == 404) {
+            val creation =
+                networkClient.request(
+                    NetworkRequest(
+                        url = config.chunkDirectoryUrl(),
+                        method = "MKCOL",
+                        headers = config.headers(),
+                        timeoutMillis = WEB_DAV_TIMEOUT,
+                        isWebDav = true,
+                    ),
+                )
+            // 405: another device created it meanwhile. Unknown chunks are only uploaded again.
+            require(creation.status in 200..299 || creation.status == 405) {
+                "Could not create the WebDAV chunk directory (HTTP ${creation.status})"
+            }
+            return emptyList()
+        }
+        require(response.status in setOf(200, 207)) { "WebDAV chunk listing failed (HTTP ${response.status})" }
+        return parsePropfindSyncChunks(response.body.decodeToString())
+    }
+
+    private suspend fun uploadChunks(
+        config: DataSyncConfig,
+        chunks: Map<String, String>,
+    ) = forEachConcurrently(chunks.entries) { (hash, json) ->
+        val response =
+            networkClient.request(
+                NetworkRequest(
+                    url = config.chunkUrl(hash),
+                    method = "PUT",
+                    headers = config.headers() + ("Content-Type" to "application/gzip"),
+                    body = SyncChunks.compress(json),
+                    timeoutMillis = WEB_DAV_TIMEOUT,
+                    isWebDav = true,
+                ),
+            )
+        require(response.status in 200..299) { "Data upload failed (HTTP ${response.status})" }
+    }
+
+    /** Rebuilds a remote revision, fetching only the chunks [local] does not already contain. */
+    private suspend fun assembleRemoteSnapshot(
+        config: DataSyncConfig,
+        manifest: SyncManifest,
+        local: DataSyncPayload,
+    ): DataSyncPayload {
+        val localChunks = SyncChunks.split(local.toJsonObject()).chunks
+        val fetched = HashMap<String, String>()
+        val fetchLock = Mutex()
+        forEachConcurrently(manifest.chunkHashes.filterNot(localChunks::containsKey)) { hash ->
+            val response =
+                networkClient.request(
+                    NetworkRequest(
+                        url = config.chunkUrl(hash),
+                        headers = config.headers(),
+                        timeoutMillis = WEB_DAV_TIMEOUT,
+                        isWebDav = true,
+                    ),
+                )
+            require(response.status != 404) {
+                "The remote sync data is incomplete. Upload again from the device that last synchronized."
+            }
+            require(response.status in 200..299) { "Data download failed (HTTP ${response.status})" }
+            val json = SyncChunks.decompress(hash, response.body)
+            fetchLock.withLock { fetched[hash] = json }
+        }
+        AppLogger.info("DataSync", "Downloaded ${fetched.size} of ${manifest.chunkHashes.size} chunks")
+        val snapshot =
+            SyncChunks.assemble(manifest) { hash ->
+                AppJson.parseToJsonElement(localChunks[hash] ?: fetched.getValue(hash))
+            }
+        return AppJson.decodeFromJsonElement(DataSyncPayload.serializer(), snapshot)
+    }
+
+    /**
+     * Deletes chunks no retained revision names. Chunks younger than [CHUNK_GRACE_MILLIS] stay: another
+     * device may have uploaded them for a manifest it has not written yet.
+     */
+    private suspend fun removeUnreferencedChunks(
+        config: DataSyncConfig,
+        retained: List<RemoteSyncFile>,
+        stored: List<RemoteSyncChunk>,
+        now: Long,
+    ) {
+        val referenced = hashSetOf<String>()
+        for (file in retained.filter(RemoteSyncFile::isManifest)) {
+            referenced += manifestChunks[file.name] ?: fetchManifestChunks(config, file) ?: continue
+        }
+        val unused =
+            stored.filter { chunk ->
+                chunk.hash !in referenced &&
+                    chunk.lastModified != null &&
+                    now - chunk.lastModified > CHUNK_GRACE_MILLIS
+            }
+        forEachConcurrently(unused) { chunk ->
+            val deletion =
+                networkClient.request(
+                    NetworkRequest(
+                        url = config.chunkUrl(chunk.hash),
+                        method = "DELETE",
+                        headers = config.headers(),
+                        timeoutMillis = WEB_DAV_TIMEOUT,
+                        isWebDav = true,
+                    ),
+                )
+            if (deletion.status !in 200..299 && deletion.status != 404) {
+                AppLogger.warning("DataSync", "Could not remove unused sync chunk ${chunk.hash}")
+            }
+        }
+    }
+
+    /** Null when the manifest disappeared meanwhile: it then keeps nothing alive. */
+    private suspend fun fetchManifestChunks(
+        config: DataSyncConfig,
+        file: RemoteSyncFile,
+    ): Set<String>? {
+        val response =
+            networkClient.request(
+                NetworkRequest(
+                    url = config.fileUrl(file.name),
+                    headers = config.headers(),
+                    timeoutMillis = WEB_DAV_TIMEOUT,
+                    isWebDav = true,
+                ),
+            )
+        if (response.status == 404) return null
+        require(response.status in 200..299) { "Data download failed (HTTP ${response.status})" }
+        // Revisions are never rewritten under the same name, so the set stays valid.
+        return SyncChunks.decodeManifest(response.body).chunkHashes.also { hashes ->
+            manifestChunks[file.name] = hashes
+        }
+    }
+
+    private suspend fun <T> forEachConcurrently(
+        items: Collection<T>,
+        action: suspend (T) -> Unit,
+    ) {
+        if (items.isEmpty()) return
+        val permits = Semaphore(CHUNK_TRANSFER_PARALLELISM)
+        coroutineScope {
+            items.map { item -> async { permits.withPermit { action(item) } } }.awaitAll()
+        }
+    }
+
+    private fun DataSyncPayload.toJsonObject(): JsonObject =
+        AppJson.encodeToJsonElement(DataSyncPayload.serializer(), this).jsonObject
+
     private fun currentConfig(): DataSyncConfig? {
         val values = settingsStore.settings.value.webdav
         val server = values.getOrNull(0)?.trim().orEmpty()
@@ -768,6 +964,18 @@ class DataSyncService(
     private fun DataSyncConfig.fileUrl(name: String): String =
         URLBuilder(normalized().serverUrl).apply { appendPathSegments(name) }.buildString()
 
+    private fun DataSyncConfig.chunkDirectoryUrl(): String =
+        URLBuilder(normalized().serverUrl)
+            .apply {
+                appendPathSegments(SYNC_CHUNK_DIRECTORY)
+                encodedPath += "/"
+            }.buildString()
+
+    private fun DataSyncConfig.chunkUrl(hash: String): String =
+        URLBuilder(normalized().serverUrl)
+            .apply { appendPathSegments(SYNC_CHUNK_DIRECTORY, SyncChunks.fileName(hash)) }
+            .buildString()
+
     private fun DataSyncConfig.headers(): Map<String, String> {
         if (username.isBlank() && password.isBlank()) return emptyMap()
         val token = Base64.encode("$username:$password".encodeToByteArray())
@@ -778,6 +986,8 @@ class DataSyncService(
         const val CURRENT_FORMAT_VERSION = 1
         const val SOURCE_DIRECTORY = "comic_source"
         const val MAX_REMOTE_FILES = 10
+        const val CHUNK_TRANSFER_PARALLELISM = 4
+        const val CHUNK_GRACE_MILLIS = 86_400_000L
         const val AUTO_UPLOAD_DELAY = 5_000L
         const val WEB_DAV_TIMEOUT = 120_000L
         val SAFE_SOURCE_FILE = Regex("[A-Za-z0-9._-]+\\.js", RegexOption.IGNORE_CASE)

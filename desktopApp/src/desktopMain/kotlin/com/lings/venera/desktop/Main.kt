@@ -25,7 +25,9 @@ import com.lings.venera.data.FollowUpdatesReport
 import com.lings.venera.generated.resources.Res
 import com.lings.venera.generated.resources.app_icon
 import com.lings.venera.platform.DesktopPlatformServices
+import com.lings.venera.ui.TrainingTour
 import com.lings.venera.ui.configureDesktopTextRendering
+import com.lings.venera.ui.installDesktopImageLoader
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -56,14 +58,32 @@ fun main(args: Array<String>) {
     if ("--headless" in args) {
         exitProcess(runBlocking { runHeadless(args.toList()) })
     }
+    installDesktopImageLoader()
     launchDesktop(args.toList())
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
 private fun launchDesktop(initialLinks: List<String>) =
     application {
-        val platformServices = androidx.compose.runtime.remember { DesktopPlatformServices(initialLinks) }
+        val trainingRun = remember { AotTrainingRun.startIfRequested() }
+        val platformServices =
+            androidx.compose.runtime.remember {
+                DesktopPlatformServices(initialLinks, pathsOverride = trainingRun?.paths)
+            }
         var shutdownRequested by remember { mutableStateOf(false) }
+        val trainingTour =
+            remember(trainingRun) {
+                trainingRun?.let { run ->
+                    TrainingTour(
+                        sampleComicDirectory = run.sampleComicDirectory,
+                        report = run::report,
+                        onFinished = { failure ->
+                            if (failure != null) run.fail(failure)
+                            shutdownRequested = true
+                        },
+                    )
+                }
+            }
         val savedWindow =
             androidx.compose.runtime.remember(platformServices) {
                 loadWindowPlacement(platformServices.paths.dataDirectory.toString())
@@ -198,6 +218,8 @@ private fun launchDesktop(initialLinks: List<String>) =
                 shutdownRequested = shutdownRequested,
                 onShutdownReady = ::exitApplication,
                 onForceShutdown = ::exitApplication,
+                onStartupUiReady = { trainingRun?.reportStartup() },
+                trainingTour = trainingTour,
                 contentFrame = { content ->
                     frameWindowScope.DesktopWindowFrame(
                         state = windowState,

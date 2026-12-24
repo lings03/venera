@@ -2,12 +2,16 @@ package com.lings.venera.data
 
 import io.ktor.http.decodeURLPart
 import kotlinx.serialization.Serializable
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 /**
  * A remote sync snapshot as listed by PROPFIND.
  *
- * Three name formats exist on servers:
- * - `<epochMs>-r<revision>-<deviceTag>.venera`: current format. The device tag only uses letters,
+ * Four name formats exist on servers:
+ * - `<epochMs>-r<revision>-<deviceTag>.json`: current format, a manifest of chunks (see
+ *   DataSyncChunks.kt). Older builds only look at `.venera` names and ignore it.
+ * - `<epochMs>-r<revision>-<deviceTag>.venera`: a whole snapshot. The device tag only uses letters,
  *   so the character before `.venera` is never a digit and the regex of older builds
  *   (`(?:\d+|\d+-\d+)\.venera`) does not match it at all: older builds simply ignore these files
  *   (they neither download nor prune them). The name starts with the epoch so that, like the
@@ -25,13 +29,19 @@ internal data class RemoteSyncFile(
     val revision: Long? = null,
     val deviceTag: String? = null,
     val etag: String? = null,
-)
+) {
+    val isManifest: Boolean get() = name.endsWith(MANIFEST_EXTENSION, ignoreCase = true)
+}
+
+private const val MANIFEST_EXTENSION = ".json"
 
 internal object SyncFileNames {
-    private val REVISIONED = Regex("(\\d{1,18})-r(\\d{1,18})-([a-z]{1,32})\\.venera", RegexOption.IGNORE_CASE)
+    private val REVISIONED =
+        Regex("(\\d{1,18})-r(\\d{1,18})-([a-z]{1,32})\\.(?:venera|json)", RegexOption.IGNORE_CASE)
     private val TIMESTAMP = Regex("\\d{1,19}\\.venera", RegexOption.IGNORE_CASE)
     private val LEGACY = Regex("(\\d{1,19})-(\\d{1,19})\\.venera", RegexOption.IGNORE_CASE)
 
+    /** The manifest name of a new revision. */
     fun format(
         revision: Long,
         epochMillis: Long,
@@ -40,7 +50,7 @@ internal object SyncFileNames {
         require(revision > 0) { "Sync revisions start at 1" }
         require(epochMillis >= 0) { "Invalid sync timestamp" }
         require(deviceTag.isNotEmpty() && deviceTag.all { it in 'a'..'z' }) { "Invalid sync device tag" }
-        return "$epochMillis-r$revision-$deviceTag.venera"
+        return "$epochMillis-r$revision-$deviceTag$MANIFEST_EXTENSION"
     }
 
     fun parse(
@@ -175,6 +185,43 @@ internal fun parsePropfindSyncFiles(xml: String): List<RemoteSyncFile> {
     return files.distinctBy(RemoteSyncFile::name)
 }
 
+/** A stored chunk; [lastModified] is the server's epoch millis, when it reports one. */
+internal data class RemoteSyncChunk(
+    val hash: String,
+    val lastModified: Long?,
+)
+
+/** Parses a Depth 1 PROPFIND multistatus body of the chunk directory. */
+internal fun parsePropfindSyncChunks(xml: String): List<RemoteSyncChunk> =
+    RESPONSE_PATTERN
+        .findAll(xml)
+        .mapNotNull { response ->
+            val body = response.groupValues[1]
+            val name =
+                HREF_PATTERN
+                    .find(body)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.decodeXmlText()
+                    ?.fileNameFromHref() ?: return@mapNotNull null
+            val hash = SyncChunks.hashOfFileName(name) ?: return@mapNotNull null
+            val lastModified =
+                LAST_MODIFIED_PATTERN
+                    .find(body)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.decodeXmlText()
+                    ?.trim()
+                    ?.let { value ->
+                        // RFC 1123 parsing also accepts the one-digit days some servers send.
+                        runCatching {
+                            ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
+                        }.getOrNull()
+                    }
+            RemoteSyncChunk(hash, lastModified)
+        }.distinctBy(RemoteSyncChunk::hash)
+        .toList()
+
 // PUT responses and PROPFIND listings may differ in weak markers and quoting.
 private fun String.normalizedEtag(): String = trim().removePrefix("W/").trim('"')
 
@@ -233,8 +280,13 @@ private val HREF_PATTERN =
     Regex("<${XML_PREFIX}href(?:\\s[^>]*)?>([^<]*)</${XML_PREFIX}href\\s*>", RegexOption.IGNORE_CASE)
 private val ETAG_PATTERN =
     Regex("<${XML_PREFIX}getetag(?:\\s[^>]*)?>([^<]*)</${XML_PREFIX}getetag\\s*>", RegexOption.IGNORE_CASE)
+private val LAST_MODIFIED_PATTERN =
+    Regex(
+        "<${XML_PREFIX}getlastmodified(?:\\s[^>]*)?>([^<]*)</${XML_PREFIX}getlastmodified\\s*>",
+        RegexOption.IGNORE_CASE,
+    )
 private val FALLBACK_NAME_PATTERN =
-    Regex("(?:\\d+-r\\d+-[a-z]+|\\d+-\\d+|\\d+)\\.venera", RegexOption.IGNORE_CASE)
+    Regex("\\d+-r\\d+-[a-z]+\\.(?:venera|json)|(?:\\d+-\\d+|\\d+)\\.venera", RegexOption.IGNORE_CASE)
 private val XML_ENTITY = Regex("&(#[xX]?[0-9A-Fa-f]+|[A-Za-z]+);")
 
 internal const val MILLIS_PER_DAY = 86_400_000L

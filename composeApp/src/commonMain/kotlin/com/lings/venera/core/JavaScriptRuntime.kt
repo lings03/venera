@@ -1,29 +1,28 @@
 package com.lings.venera.core
 
 import com.dokar.quickjs.QuickJs
-import com.dokar.quickjs.QuickJsException
 import com.dokar.quickjs.binding.asyncFunction
 import com.dokar.quickjs.binding.function
 import com.dokar.quickjs.evaluate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
-import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.yield
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -32,17 +31,18 @@ import kotlin.reflect.KType
 import kotlin.reflect.typeOf
 
 /**
- * QuickJS 1.0.9 shares JNI class references and an instance count across runtimes. Its
- * per-instance locks do not protect those globals, and its job dispatcher only schedules
- * async bindings, not create/compile/evaluate/close. Keep every native entry on one lane.
+ * QuickJS's job dispatcher only schedules async bindings. Keep create, compile,
+ * evaluate and close on the same thread as those bindings across runtimes.
  * Suspended evaluations yield that lane so async bindings can evaluate child runtimes.
  */
 internal class JavaScriptRuntime private constructor(
     private val runtime: QuickJs,
 ) : AutoCloseable {
     private val closing = AtomicBoolean(false)
-    private val evaluations = ConcurrentHashMap.newKeySet<Job>()
+    private val evaluations = CoroutineScope(SupervisorJob() + JavaScriptDispatcher.dispatcher)
     private val evaluationMutex = Mutex()
+
+    @Volatile
     private var activeEvaluation: Evaluation? = null
 
     val isClosed: Boolean get() = closing.get()
@@ -67,17 +67,13 @@ internal class JavaScriptRuntime private constructor(
                 // QuickJS launches host callbacks in a detached scope. Link our callback
                 // to the evaluation too, so cancellation reaches a busy child runtime.
                 val evaluation = activeEvaluation ?: throw CancellationException("Evaluation has finished")
-                val callbackJob = currentCoroutineContext().job
-                evaluation.callbacks += callbackJob
-                callbackJob.invokeOnCompletion { evaluation.callbacks -= callbackJob }
-                val supervisor = SupervisorJob(evaluation.callbackParent)
                 val context =
-                    currentCoroutineContext().minusKey(Job) + supervisor + BindingOwner(this@JavaScriptRuntime)
+                    currentCoroutineContext() + evaluation.callbackParent + BindingOwner(this@JavaScriptRuntime)
                 val callback = CoroutineScope(context).async { block(args) }
                 try {
                     callback.await()
                 } finally {
-                    supervisor.cancel()
+                    callback.cancel()
                 }
             }
         }
@@ -103,7 +99,7 @@ internal class JavaScriptRuntime private constructor(
     override fun close() {
         if (!closing.compareAndSet(false, true)) return
         try {
-            evaluations.forEach { it.cancel(CancellationException("JavaScript runtime is closed")) }
+            evaluations.cancel(CancellationException("JavaScript runtime is closed"))
             // This interrupt is deliberately off-lane: busy JS cannot service a queued close.
             // QuickJS protects interruptState with a separate lock and the native interrupt
             // uses atomics; it does not touch the shared JNI class references.
@@ -133,81 +129,49 @@ internal class JavaScriptRuntime private constructor(
         }
         // A different runtime must not inherit QuickJS's private EvaluationSession: doing
         // so skips its root lock and cancellation interrupt and mixes native result handles.
-        // A fresh scope keeps parent cancellation while dropping that private context key.
-        // Failures must reach the caller through await, not cancel its Job before its
-        // normal try/catch (or JavaScript promise rejection handling) can recover.
-        val supervisor = SupervisorJob(context.job)
+        // Run in this runtime's supervised scope and forward caller cancellation separately.
         val evaluation =
-            CoroutineScope(supervisor + JavaScriptDispatcher.dispatcher).async(start = CoroutineStart.LAZY) {
+            evaluations.async(start = CoroutineStart.LAZY) {
                 evaluationMutex.withLock {
                     ensureOpen()
                     val state = Evaluation(currentCoroutineContext().job)
                     activeEvaluation = state
                     try {
                         runtime.block()
-                    } catch (failure: Exception) {
-                        finishFailedEvaluation(state, failure)
-                        throw failure
                     } finally {
-                        state.callbackParent.cancel()
                         activeEvaluation = null
+                        withContext(NonCancellable) { state.callbackParent.cancelAndJoin() }
                     }
                 }
             }
-        evaluations += evaluation
-        evaluation.invokeOnCompletion { evaluations -= evaluation }
+        // A child Job signals cancellation even when the caller is on the busy JS thread.
+        val cancellation = Job(context.job)
+        cancellation.invokeOnCompletion { cause ->
+            if (cause is CancellationException) cancelEvaluation(evaluation, cause)
+        }
+        evaluation.invokeOnCompletion { cancellation.complete() }
         return try {
             evaluation.await()
         } finally {
-            supervisor.cancel()
             // Prompt cancellation of await must not let the caller roll back bridge state
             // while the abandoned JavaScript is still completing its bounded cleanup.
             withContext(NonCancellable) { evaluation.join() }
         }
     }
 
-    private suspend fun finishFailedEvaluation(state: Evaluation, failure: Exception) {
-        state.callbackParent.cancel()
-        if (isClosed) return
-        withContext(NonCancellable) {
-            try {
-                withTimeout(FAILED_EVALUATION_CLEANUP_MILLIS) {
-                    while (true) {
-                        // Async bindings already dispatched by JNI must first attach to the
-                        // old, cancelled callback parent. Keep the root gate until they exit.
-                        yield()
-                        currentCoroutineContext().ensureActive()
-                        if (isClosed) return@withTimeout
-                        state.callbacks.toList().joinAll()
-                        if (isClosed) return@withTimeout
-                        try {
-                            // QuickJS releases a cancelled result before its callbacks deliver
-                            // their JS rejections. Drain those jobs now, in a fresh raw session,
-                            // so they cannot become an unrelated next evaluation's exception.
-                            runtime.evaluate<Any?>("void 0", "<failed-evaluation-cleanup>")
-                            return@withTimeout
-                        } catch (_: QuickJsException) {
-                            // Only abandoned-session JS errors are discarded. The original
-                            // user error/cancellation is rethrown after this bounded cleanup.
-                            currentCoroutineContext().ensureActive()
-                        } catch (_: CancellationException) {
-                            // A cancelled binding rejects with its CancellationException. When no
-                            // JS handler remains (e.g. a pending setTimeout), it resurfaces here as
-                            // an unhandled rejection of the abandoned work, not as a cleanup failure.
-                            // ensureActive still reports this cleanup's own timeout.
-                            currentCoroutineContext().ensureActive()
-                        }
-                    }
-                }
-            } catch (cleanupFailure: Exception) {
-                failure.addSuppressed(cleanupFailure)
-                AppLogger.warning("JavaScript", "Could not finish failed JavaScript; runtime closed", cleanupFailure)
-                try {
-                    close()
-                } catch (closeFailure: Exception) {
-                    failure.addSuppressed(closeFailure)
-                }
-            }
+    private fun cancelEvaluation(evaluation: Job, cause: CancellationException) {
+        val state = activeEvaluation
+        if (state?.job !== evaluation || state.callbackParent.children.none()) {
+            evaluation.cancel(cause)
+            return
+        }
+        // QuickJS 1.1 discards pending promise jobs on interrupt. Cancel the host work first
+        // so its rejection can run JS catch/finally in the original evaluation session.
+        state.callbackParent.cancel(cause)
+        // An infinite finally blocks the JS thread, so enforce the deadline elsewhere.
+        evaluations.launch(Dispatchers.Default) {
+            val finished = withTimeoutOrNull(CANCELLATION_CLEANUP_MILLIS) { evaluation.join() }
+            if (finished == null && activeEvaluation === state) close()
         }
     }
 
@@ -222,14 +186,13 @@ internal class JavaScriptRuntime private constructor(
     }
 
     private class Evaluation(
-        parent: Job,
+        val job: Job,
     ) {
-        val callbackParent = SupervisorJob(parent)
-        val callbacks = ConcurrentHashMap.newKeySet<Job>()
+        val callbackParent = SupervisorJob(job)
     }
 
     companion object {
-        private const val FAILED_EVALUATION_CLEANUP_MILLIS = 1_000L
+        private const val CANCELLATION_CLEANUP_MILLIS = 1_000L
 
         fun create(): JavaScriptRuntime =
             JavaScriptDispatcher.blocking {

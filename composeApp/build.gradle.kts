@@ -13,6 +13,22 @@ plugins {
     alias(libs.plugins.sqldelight)
 }
 
+// Different quickjs-kt releases can report the same engine version but emit incompatible bytecode.
+val generateQuickJsVersion =
+    tasks.register("generateQuickJsVersion") {
+        val quickJsVersion = libs.versions.quickjs.get()
+        val outputDir = layout.buildDirectory.dir("generated/quickjs/commonMain/kotlin")
+        inputs.property("quickJsVersion", quickJsVersion)
+        outputs.dir(outputDir)
+        doLast {
+            val file = outputDir.get().file("com/lings/venera/source/QuickJsVersion.kt").asFile
+            file.parentFile.mkdirs()
+            file.writeText(
+                "package com.lings.venera.source\n\ninternal const val QUICKJS_KT_VERSION = \"$quickJsVersion\"\n",
+            )
+        }
+    }
+
 kotlin {
     jvmToolchain(25)
 
@@ -32,6 +48,7 @@ kotlin {
     jvm("desktop")
 
     sourceSets {
+        commonMain.get().kotlin.srcDir(generateQuickJsVersion)
         commonMain.dependencies {
             implementation(libs.aboutlibraries.core)
             implementation(libs.androidx.lifecycle.runtime)

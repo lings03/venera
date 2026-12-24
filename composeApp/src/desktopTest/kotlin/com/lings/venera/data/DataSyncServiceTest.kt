@@ -101,6 +101,78 @@ class DataSyncServiceTest {
         }
 
     @Test
+    fun downloadCreatesMissingSyncDirectoryInsteadOfFailing() =
+        runBlocking<Unit> {
+            val server = InMemoryWebDavServer(initialDirectoryExists = false)
+            val context = SyncTestContext(server.url)
+            try {
+                val outcome = assertIs<AppResult.Success<DataSyncOutcome>>(context.sync.download())
+                assertFalse(outcome.value.changed)
+                assertTrue(server.directoryExists)
+            } finally {
+                context.close()
+                server.close()
+            }
+        }
+
+    @Test
+    fun smallChangesOnlyTransferTheChunksThatChanged() =
+        runBlocking {
+            withSyncPeers { server, remote, local ->
+                remote.database.favorites.createFolder("Folder")
+                repeat(2_000) { index ->
+                    remote.database.favorites.add(
+                        FavoriteItem(
+                            folderName = "Folder",
+                            comicId = "comic-$index",
+                            sourceKey = "source",
+                            title = "Favorite $index",
+                            cover = "https://example.com/$index.jpg",
+                            createdAt = index.toLong(),
+                            displayOrder = index.toLong(),
+                        ),
+                    )
+                }
+                assertIs<AppResult.Success<DataSyncOutcome>>(remote.sync.upload())
+                val firstUpload = server.chunkPuts.get()
+                assertTrue(firstUpload >= 10, "$firstUpload chunks")
+                assertIs<AppResult.Success<DataSyncOutcome>>(local.sync.download())
+                assertEquals(2_000, local.database.favorites.allItemsNow().size)
+                val firstDownload = server.chunkGets.get()
+
+                remote.database.history.put(HistoryItem("read", "source", "Read", "cover", updatedAt = 1))
+                assertIs<AppResult.Success<DataSyncOutcome>>(remote.sync.upload())
+                assertTrue(server.chunkPuts.get() - firstUpload <= 3, "${server.chunkPuts.get() - firstUpload}")
+                assertTrue(assertIs<AppResult.Success<DataSyncOutcome>>(local.sync.download()).value.changed)
+                assertTrue(server.chunkGets.get() - firstDownload <= 3, "${server.chunkGets.get() - firstDownload}")
+                assertEquals(listOf("read"), local.database.history.allNow().map(HistoryItem::comicId))
+                assertEquals(2_000, local.database.favorites.allItemsNow().size)
+            }
+        }
+
+    @Test
+    fun prunedRevisionsReleaseTheirChunksAfterTheGracePeriod() =
+        runBlocking {
+            withSyncPeers { server, remote, local ->
+                repeat(12) { index ->
+                    remote.database.history.put(HistoryItem("comic-$index", "source", "C$index", "", updatedAt = 1))
+                    assertIs<AppResult.Success<DataSyncOutcome>>(remote.sync.upload())
+                }
+                // Young unused chunks may belong to an upload still in progress elsewhere.
+                assertTrue(server.unreferencedChunks().isNotEmpty())
+
+                server.ageChunks(2 * 86_400_000L)
+                remote.database.history.put(HistoryItem("last", "source", "Last", "", updatedAt = 1))
+                assertIs<AppResult.Success<DataSyncOutcome>>(remote.sync.upload())
+
+                assertEquals(10, server.files.size)
+                assertTrue(server.unreferencedChunks().isEmpty())
+                assertIs<AppResult.Success<DataSyncOutcome>>(local.sync.download())
+                assertEquals(13, local.database.history.allNow().size)
+            }
+        }
+
+    @Test
     fun failedDirectoryCreationDoesNotUploadOrAdvanceSyncTime() =
         runBlocking<Unit> {
             for (status in listOf(403, 405)) {
@@ -171,12 +243,7 @@ class DataSyncServiceTest {
                     )
                 remote.database.history.put(history)
                 assertIs<AppResult.Success<DataSyncOutcome>>(remote.sync.upload())
-                val uploaded =
-                    server.files
-                        .maxBy { it.key }
-                        .value
-                        .decodeToString()
-                val payload = AppJson.parseToJsonElement(uploaded).jsonObject
+                val payload = server.latestSnapshot()
                 assertFalse(COLLECTION_SOURCE_KEY in payload.getValue("sourceEnabled").jsonObject)
                 assertTrue(payload.getValue("sourceFiles").jsonObject.isEmpty())
                 assertFalse(payload.getValue("sourceData").toString().contains(COLLECTION_SOURCE_KEY))
@@ -225,13 +292,11 @@ class DataSyncServiceTest {
                         local.collectionRepository.create("Local definition"),
                     ).value
                 assertIs<AppResult.Success<DataSyncOutcome>>(remote.sync.upload())
-                val entry = server.files.maxBy { it.key }
-                val payload = AppJson.parseToJsonElement(entry.value.decodeToString()).jsonObject
-                val settings = payload.getValue("settings").jsonObject
-                val fields = JsonObject(settings.getValue("settings").jsonObject - "comicCollections")
-                val oldSettings = JsonObject(settings + ("settings" to fields))
-                val oldPayload = JsonObject(payload + ("settings" to oldSettings)).toString()
-                server.files[entry.key] = oldPayload.encodeToByteArray()
+                server.replaceOnlySnapshot { payload ->
+                    val settings = payload.getValue("settings").jsonObject
+                    val fields = JsonObject(settings.getValue("settings").jsonObject - "comicCollections")
+                    JsonObject(payload + ("settings" to JsonObject(settings + ("settings" to fields))))
+                }
                 assertIs<AppResult.Success<DataSyncOutcome>>(local.sync.download())
                 assertEquals(created, local.collectionRepository.find(created.id))
                 assertTrue(
@@ -591,13 +656,7 @@ class DataSyncServiceTest {
                 assertEquals("purple", local.settings.settings.value.color)
                 assertIs<AppResult.Success<DataSyncOutcome>>(local.sync.upload())
                 val payload =
-                    AppJson
-                        .parseToJsonElement(
-                            server.files
-                                .maxBy { it.key }
-                                .value
-                                .decodeToString(),
-                        ).jsonObject
+                    server.latestSnapshot()
                 val snapshot = payload.getValue("settings").jsonObject
                 assertFalse("searchHistory" in snapshot)
                 assertFalse("color" in snapshot.getValue("settings").jsonObject)
@@ -669,13 +728,7 @@ class DataSyncServiceTest {
                         .size,
                 )
                 val payload =
-                    AppJson
-                        .parseToJsonElement(
-                            server.files
-                                .maxBy { it.key }
-                                .value
-                                .decodeToString(),
-                        ).jsonObject
+                    server.latestSnapshot()
                 assertTrue("readingStatistics" in payload)
             }
         }
@@ -715,13 +768,7 @@ class DataSyncServiceTest {
                 local.settings.update { it.copy(disableSyncFields = "readingStatistics") }
                 assertIs<AppResult.Success<DataSyncOutcome>>(local.sync.upload())
                 val payload =
-                    AppJson
-                        .parseToJsonElement(
-                            server.files
-                                .maxBy { it.key }
-                                .value
-                                .decodeToString(),
-                        ).jsonObject
+                    server.latestSnapshot()
                 assertFalse("readingStatistics" in payload)
             }
         }
@@ -750,13 +797,7 @@ class DataSyncServiceTest {
                     while (server.putRequests == before) delay(10.milliseconds)
                 }
                 val payload =
-                    AppJson
-                        .parseToJsonElement(
-                            server.files
-                                .maxBy { it.key }
-                                .value
-                                .decodeToString(),
-                        ).jsonObject
+                    server.latestSnapshot()
                 assertTrue(
                     payload
                         .getValue(
@@ -880,8 +921,9 @@ class DataSyncServiceTest {
                 assertTrue(
                     server.files.keys
                         .single()
-                        .endsWith(".venera"),
+                        .endsWith(".json"),
                 )
+                assertTrue(server.chunks.isNotEmpty())
 
                 second.database.history.put(
                     HistoryItem("old", "old", "Old", "old", updatedAt = 1),
@@ -1463,12 +1505,30 @@ private class InMemoryWebDavServer(
         java.util.concurrent.atomic
             .AtomicInteger()
     val putRequests: Int get() = mutablePutRequests.get()
+
+    @Volatile
+    var chunkDirectoryExists = false
+        private set
+
+    /** Stored chunks by file name, with the epoch millis they were written at. */
+    val chunks = ConcurrentHashMap<String, ByteArray>()
+    val chunkModified = ConcurrentHashMap<String, Long>()
+    val chunkPuts =
+        java.util.concurrent.atomic
+            .AtomicInteger()
+    val chunkGets =
+        java.util.concurrent.atomic
+            .AtomicInteger()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     val url: String
 
     init {
         server.createContext("/") { exchange ->
             val path = exchange.requestURI.path
+            if (path.startsWith(CHUNK_PATH)) {
+                handleChunk(exchange, path.removePrefix(CHUNK_PATH))
+                return@createContext
+            }
             // Source-update fixtures share this server but are outside the sync collection.
             val sourceFileRequest =
                 exchange.requestMethod == "GET" &&
@@ -1542,14 +1602,116 @@ private class InMemoryWebDavServer(
         url = "http://127.0.0.1:${server.address.port}/sync/"
     }
 
+    private fun handleChunk(
+        exchange: com.sun.net.httpserver.HttpExchange,
+        name: String,
+    ) {
+        if (!directoryExists) {
+            exchange.respond(404)
+            return
+        }
+        if (name.isEmpty()) {
+            when (exchange.requestMethod) {
+                "MKCOL" -> {
+                    if (chunkDirectoryExists) {
+                        exchange.respond(405)
+                    } else {
+                        chunkDirectoryExists = true
+                        exchange.respond(201)
+                    }
+                }
+
+                "PROPFIND" -> {
+                    if (!chunkDirectoryExists) {
+                        exchange.respond(404)
+                        return
+                    }
+                    val entries =
+                        chunks.keys.joinToString("") { fileName ->
+                            val modified =
+                                java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME.format(
+                                    java.time.Instant
+                                        .ofEpochMilli(chunkModified.getValue(fileName))
+                                        .atZone(java.time.ZoneOffset.UTC),
+                                )
+                            "<d:response><d:href>$CHUNK_PATH$fileName</d:href><d:propstat><d:prop>" +
+                                "<d:getlastmodified>$modified</d:getlastmodified></d:prop></d:propstat></d:response>"
+                        }
+                    exchange.respond(
+                        207,
+                        "<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\">$entries</d:multistatus>"
+                            .encodeToByteArray(),
+                    )
+                }
+
+                else -> {
+                    exchange.respond(405)
+                }
+            }
+            return
+        }
+        if (!chunkDirectoryExists || name.contains('/')) {
+            // Like real servers: a missing parent collection is a conflict for PUT.
+            exchange.respond(if (exchange.requestMethod == "PUT") 409 else 404)
+            return
+        }
+        when (exchange.requestMethod) {
+            "PUT" -> {
+                chunkPuts.incrementAndGet()
+                chunks[name] = exchange.requestBody.readAllBytes()
+                chunkModified[name] = System.currentTimeMillis()
+                exchange.respond(201)
+            }
+
+            "GET" -> {
+                chunkGets.incrementAndGet()
+                val body = chunks[name]
+                if (body == null) exchange.respond(404) else exchange.respond(200, body)
+            }
+
+            "DELETE" -> {
+                chunks.remove(name)
+                chunkModified.remove(name)
+                exchange.respond(204)
+            }
+
+            else -> {
+                exchange.respond(405)
+            }
+        }
+    }
+
     override fun close() {
         server.stop(0)
     }
 
+    fun unreferencedChunks(): Set<String> {
+        val referenced =
+            files
+                .filterKeys { name -> SyncFileNames.parse(name)?.isManifest == true }
+                .values
+                .flatMap { body -> SyncChunks.decodeManifest(body).chunkHashes }
+                .map(SyncChunks::fileName)
+                .toSet()
+        return chunks.keys - referenced
+    }
+
+    /** Makes every stored chunk look [millis] older. */
+    fun ageChunks(millis: Long) {
+        chunkModified.replaceAll { _, modified -> modified - millis }
+    }
+
     fun renameOnlyFile(name: String) {
         val entry = files.entries.single()
+        // A `.venera` name holds a whole snapshot, as builds before chunked sync wrote it.
+        val body =
+            if (SyncFileNames.parse(entry.key)?.isManifest == true && !name.endsWith(".json")) {
+                snapshot(entry.key).toString().encodeToByteArray()
+            } else {
+                entry.value
+            }
         files.clear()
-        files[name] = entry.value
+        files[name] = body
     }
 
     fun copyOnlyFileToNewerRevision() {
@@ -1558,18 +1720,47 @@ private class InMemoryWebDavServer(
         files[SyncFileNames.format(assertNotNull(file.revision) + 1, file.timestamp + 1, "other")] = entry.value
     }
 
-    fun onlySnapshot(): JsonObject =
-        AppJson
-            .parseToJsonElement(
-                files.entries
-                    .single { it.key.endsWith(".venera") }
-                    .value
-                    .decodeToString(),
-            ).jsonObject
+    // Source-update fixtures share [files]; only revision names are snapshots.
+    private fun onlyRevisionName(): String = files.keys.single { name -> SyncFileNames.parse(name) != null }
+
+    fun onlySnapshot(): JsonObject = snapshot(onlyRevisionName())
+
+    /** The newest uploaded snapshot, rebuilt from its manifest and chunks. */
+    fun latestSnapshot(): JsonObject =
+        snapshot(
+            files.keys
+                .mapNotNull { SyncFileNames.parse(it) }
+                .maxWith(REMOTE_FILE_COMPARATOR)
+                .name,
+        )
 
     fun replaceOnlySnapshot(transform: (JsonObject) -> JsonObject) {
-        val fileName = files.keys.single { it.endsWith(".venera") }
-        files[fileName] = transform(onlySnapshot()).toString().encodeToByteArray()
+        val fileName = onlyRevisionName()
+        val replacement = transform(onlySnapshot())
+        if (SyncFileNames.parse(fileName)?.isManifest != true) {
+            files[fileName] = replacement.toString().encodeToByteArray()
+            return
+        }
+        val split = SyncChunks.split(replacement)
+        split.chunks.forEach { (hash, json) ->
+            chunks[SyncChunks.fileName(hash)] = SyncChunks.compress(json)
+            chunkModified[SyncChunks.fileName(hash)] = System.currentTimeMillis()
+        }
+        files[fileName] = SyncChunks.encodeManifest(split.manifest)
+    }
+
+    private fun snapshot(fileName: String): JsonObject {
+        val body = files.getValue(fileName)
+        if (SyncFileNames.parse(fileName)?.isManifest != true) {
+            return AppJson.parseToJsonElement(body.decodeToString()).jsonObject
+        }
+        return SyncChunks.assemble(SyncChunks.decodeManifest(body)) { hash ->
+            AppJson.parseToJsonElement(SyncChunks.decompress(hash, chunks.getValue(SyncChunks.fileName(hash))))
+        }
+    }
+
+    private companion object {
+        const val CHUNK_PATH = "/sync/venera/$SYNC_CHUNK_DIRECTORY/"
     }
 }
 

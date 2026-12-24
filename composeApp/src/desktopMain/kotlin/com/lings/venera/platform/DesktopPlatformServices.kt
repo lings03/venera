@@ -43,6 +43,8 @@ import javax.swing.filechooser.FileNameExtensionFilter
 
 class DesktopPlatformServices(
     initialLinks: List<String> = emptyList(),
+    /** Replaces the per-user data and cache directories, e.g. for the AOT training run's throwaway data. */
+    pathsOverride: AppPaths? = null,
 ) : PlatformServices {
     private val systemJavaLocale = Locale.getDefault()
     private val fileSystem = FileSystem.SYSTEM
@@ -67,7 +69,7 @@ class DesktopPlatformServices(
             AppPlatform.Windows
         }
 
-    override val paths: AppPaths = createPaths(platform)
+    override val paths: AppPaths = pathsOverride ?: createPaths(platform)
 
     override val databasePath: Path = paths.dataDirectory / "venera.db"
 

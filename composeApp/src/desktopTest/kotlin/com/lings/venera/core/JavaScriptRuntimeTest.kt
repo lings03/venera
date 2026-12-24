@@ -310,6 +310,32 @@ class JavaScriptRuntimeTest {
         }
 
     @Test
+    fun cancellingQueuedEvaluationLeavesTheActiveBindingAlone() =
+        runBlocking<Unit> {
+            withTimeout(5_000) {
+                JavaScriptRuntime.create().use { runtime ->
+                    val entered = CompletableDeferred<Unit>()
+                    val release = CompletableDeferred<Unit>()
+                    runtime.asyncFunction("pause") {
+                        entered.complete(Unit)
+                        release.await()
+                        "completed"
+                    }
+                    val active = async { runtime.evaluate<String>("await pause()") }
+                    entered.await()
+                    val queued =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            runtime.evaluate<Any?>("globalThis.queuedRan = true")
+                        }
+                    queued.cancelAndJoin()
+                    release.complete(Unit)
+                    assertEquals("completed", active.await())
+                    assertTrue(runtime.evaluate<Boolean>("globalThis.queuedRan === undefined"))
+                }
+            }
+        }
+
+    @Test
     fun closesSuspendedRuntimeFromItsAsyncCallbackWithoutBlockingTheLane() =
         runBlocking<Unit> {
             withTimeout(5_000) {

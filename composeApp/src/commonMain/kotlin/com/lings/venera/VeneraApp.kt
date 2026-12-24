@@ -130,6 +130,7 @@ import com.lings.venera.ui.LocalWindowBackdropEnabled
 import com.lings.venera.ui.LocalWindowFrameActive
 import com.lings.venera.ui.LocalWindowFrameRounded
 import com.lings.venera.ui.SelectableIcon
+import com.lings.venera.ui.TrainingTour
 import com.lings.venera.ui.VENERA_LINK_PATTERN
 import com.lings.venera.ui.VeneraIcons
 import com.lings.venera.ui.WindowDragArea
@@ -198,6 +199,7 @@ import com.lings.venera.ui.rememberVeneraIndication
 import com.lings.venera.ui.resolveLocalComicDetails
 import com.lings.venera.ui.vector
 import com.lings.venera.ui.veneraTextStyles
+import com.lings.venera.ui.walkThrough
 import com.lings.venera.ui.windowChromeMaterialColor
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
@@ -253,6 +255,7 @@ fun VeneraApp(
     onShutdownReady: () -> Unit = {},
     onForceShutdown: () -> Unit = {},
     onStartupUiReady: (Boolean) -> Unit = {},
+    trainingTour: TrainingTour? = null,
     contentFrame: @Composable (@Composable () -> Unit) -> Unit = { content -> content() },
 ) {
     val container =
@@ -346,7 +349,7 @@ fun VeneraApp(
                                     }
 
                                     is AppStartupState.Ready -> {
-                                        LockedContent(container)
+                                        LockedContent(container, trainingTour)
                                     }
                                 }
                                 if (shutdownRequested) {
@@ -485,7 +488,10 @@ private fun UploadShutdownGuard(
 }
 
 @Composable
-private fun LockedContent(container: AppContainer) {
+private fun LockedContent(
+    container: AppContainer,
+    trainingTour: TrainingTour?,
+) {
     val settings by container.settingsStore.settings.collectAsState()
     var unlocked by remember(settings.authorizationRequired) { mutableStateOf(!settings.authorizationRequired) }
     var obscured by remember { mutableStateOf(false) }
@@ -589,7 +595,7 @@ private fun LockedContent(container: AppContainer) {
                     },
                 ),
         ) {
-            AppNavigation(container, allowClipboardPrompts = unlocked && !obscured)
+            AppNavigation(container, allowClipboardPrompts = unlocked && !obscured, trainingTour = trainingTour)
         }
         if (unlocked && !obscured) SourceUiHost(container)
         if (!unlocked || obscured) {
@@ -673,6 +679,7 @@ private fun LockedContent(container: AppContainer) {
 private fun AppNavigation(
     container: AppContainer,
     allowClipboardPrompts: Boolean,
+    trainingTour: TrainingTour?,
 ) {
     val settings by container.settingsStore.settings.collectAsState()
     var selectedRoot by rememberSaveable { mutableIntStateOf(initialRootIndex(settings.initialPage)) }
@@ -807,6 +814,21 @@ private fun AppNavigation(
             }
     }
     val openComic: (com.lings.venera.model.Comic) -> Unit = { comic -> navigate(AppRoute.Details(comic)) }
+    if (trainingTour != null) {
+        LaunchedEffect(trainingTour) {
+            trainingTour.walkThrough(
+                container = container,
+                rootCount = rootDestinations.size,
+                selectRoot = { index ->
+                    settleNavigationAnimation()
+                    routes.clear()
+                    selectedRoot = index
+                },
+                navigate = navigate,
+                back = back,
+            )
+        }
+    }
     var clipboardRoute by remember { mutableStateOf<AppRoute.Details?>(null) }
     var clipboardTitle by remember { mutableStateOf("") }
 

@@ -3,9 +3,12 @@ package com.lings.venera.ui.pages
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,11 +38,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lings.venera.AppContainer
 import com.lings.venera.core.AppLogger
@@ -134,6 +142,88 @@ import top.yukonga.miuix.kmp.icon.symbol.Update
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.lings.venera.ui.components.VeneraIconButton as IconButton
 
+private val SourcesListMaxWidth = 840.dp
+private val SourcesGridMaxWidth = 1200.dp
+private val SourcesCardMinWidth = 360.dp
+private val SourcesGridSpacing = 12.dp
+private val SourcesTabsMaxWidth = 480.dp
+
+/** Wide windows show sources as cards, up to three per row, instead of one narrow list. */
+internal fun sourcesGridColumns(
+    availableWidth: Dp,
+    fontScale: Float,
+): Int {
+    val contentWidth = minOf(availableWidth, SourcesGridMaxWidth) - 32.dp
+    val cellWidth = SourcesCardMinWidth * fontScale.coerceAtLeast(1f)
+    return ((contentWidth + SourcesGridSpacing) / (cellWidth + SourcesGridSpacing)).toInt().coerceIn(1, 3)
+}
+
+/**
+ * Shows each item as a card, [columns] per row. The caller provides only the card body.
+ * In one column, [grouped] items share one continuous surface instead of separate cards.
+ */
+private fun <T> LazyListScope.sourceCards(
+    items: List<T>,
+    columns: Int,
+    key: (T) -> String,
+    grouped: Boolean = false,
+    content: @Composable ColumnScope.(T) -> Unit,
+) {
+    if (columns > 1) {
+        items(items.chunked(columns), key = { row -> "row:${key(row.first())}" }) { row ->
+            SourceCardRow(row.size, columns) { index -> content(row[index]) }
+        }
+    } else if (grouped) {
+        itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
+            val corner = CardDefaults.CornerRadius
+            val top = if (index == 0) corner else 0.dp
+            val bottom = if (index == items.lastIndex) corner else 0.dp
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(
+                            RoundedCornerShape(topStart = top, topEnd = top, bottomEnd = bottom, bottomStart = bottom),
+                        ).background(MiuixTheme.colorScheme.surfaceContainer),
+            ) { content(item) }
+        }
+    } else {
+        items(items, key = key) { item -> Card(modifier = Modifier.fillMaxWidth()) { content(item) } }
+    }
+}
+
+/**
+ * One row of equally tall cards. The surfaces are measured after the card bodies, at the tallest
+ * body's height, because miuix rows do not report usable intrinsic heights.
+ */
+@Composable
+private fun SourceCardRow(
+    count: Int,
+    columns: Int,
+    content: @Composable ColumnScope.(index: Int) -> Unit,
+) {
+    val bodyShape = RoundedCornerShape(CardDefaults.CornerRadius)
+    Layout(
+        contents =
+            listOf(
+                { repeat(count) { Card {} } },
+                { repeat(count) { index -> Column(modifier = Modifier.clip(bodyShape)) { content(index) } } },
+            ),
+        modifier = Modifier.fillMaxWidth(),
+    ) { (surfaces, bodies), constraints ->
+        val gap = SourcesGridSpacing.roundToPx()
+        val cellWidth = ((constraints.maxWidth - gap * (columns - 1)) / columns).coerceAtLeast(0)
+        val bodyPlaceables = bodies.map { it.measure(Constraints.fixedWidth(cellWidth)) }
+        val height = bodyPlaceables.maxOfOrNull { it.height } ?: 0
+        val surfacePlaceables = surfaces.map { it.measure(Constraints.fixed(cellWidth, height)) }
+        val step = cellWidth + gap
+        layout(constraints.maxWidth, height) {
+            surfacePlaceables.forEachIndexed { index, placeable -> placeable.placeRelative(index * step, 0) }
+            bodyPlaceables.forEachIndexed { index, placeable -> placeable.placeRelative(index * step, 0) }
+        }
+    }
+}
+
 @Composable
 fun SourcesPage(
     container: AppContainer,
@@ -141,6 +231,21 @@ fun SourcesPage(
     navigate: (AppRoute) -> Unit,
     initialTab: Int = 0,
 ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val columns = sourcesGridColumns(maxWidth, LocalDensity.current.fontScale)
+        SourcesPageContent(container, onBack, navigate, initialTab, columns)
+    }
+}
+
+@Composable
+private fun SourcesPageContent(
+    container: AppContainer,
+    onBack: () -> Unit,
+    navigate: (AppRoute) -> Unit,
+    initialTab: Int,
+    columns: Int,
+) {
+    val contentMaxWidth = if (columns > 1) SourcesGridMaxWidth else SourcesListMaxWidth
     val installed by container.sourceService.sources.collectAsState()
     val sourcesReady by container.sourcesReady.collectAsState()
     val updates by container.sourceService.availableUpdates.collectAsState()
@@ -520,30 +625,63 @@ fun SourcesPage(
             )
         },
         bottomContent = {
-            Column(
-                modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth().padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AppSearchField(
-                    query = query,
-                    onQueryChange = { query = it },
-                    onSearch = { focusManager.clearFocus() },
-                    expanded = searchExpanded,
-                    onExpandedChange = { searchExpanded = it },
-                    label = stringResource(Res.string.source_search_hint),
-                    modifier = Modifier.fillMaxWidth(),
+            val searchLabel = stringResource(Res.string.source_search_hint)
+            val tabs =
+                listOf(
+                    "${stringResource(Res.string.installed)} · ${displayedInstalled.size}",
+                    "${stringResource(Res.string.available)} · ${displayedAvailable.size}",
+                    "${stringResource(Res.string.source_repositories)} · ${catalogs.size}",
                 )
-                AppTabRow(
-                    tabs =
-                        listOf(
-                            "${stringResource(Res.string.installed)} · ${displayedInstalled.size}",
-                            "${stringResource(Res.string.available)} · ${displayedAvailable.size}",
-                            "${stringResource(Res.string.source_repositories)} · ${catalogs.size}",
-                        ),
-                    selectedTabIndex = selectedTab,
-                    onTabSelected = { selectedTab = it },
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                )
+            // Centred like the list below it, so the filter row lines up with the cards on wide windows.
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                if (columns > 1) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .widthIn(max = contentMaxWidth)
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(SourcesGridSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppSearchField(
+                            query = query,
+                            onQueryChange = { query = it },
+                            onSearch = { focusManager.clearFocus() },
+                            expanded = searchExpanded,
+                            onExpandedChange = { searchExpanded = it },
+                            label = searchLabel,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppTabRow(
+                            tabs = tabs,
+                            selectedTabIndex = selectedTab,
+                            onTabSelected = { selectedTab = it },
+                            modifier = Modifier.widthIn(max = SourcesTabsMaxWidth),
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.widthIn(max = contentMaxWidth).fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        AppSearchField(
+                            query = query,
+                            onQueryChange = { query = it },
+                            onSearch = { focusManager.clearFocus() },
+                            expanded = searchExpanded,
+                            onExpandedChange = { searchExpanded = it },
+                            label = searchLabel,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        AppTabRow(
+                            tabs = tabs,
+                            selectedTabIndex = selectedTab,
+                            onTabSelected = { selectedTab = it },
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        )
+                    }
+                }
             }
         },
     ) { padding ->
@@ -556,7 +694,7 @@ fun SourcesPage(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
+                    modifier = Modifier.widthIn(max = contentMaxWidth).fillMaxSize(),
                     contentPadding =
                         PaddingValues(
                             start = 16.dp,
@@ -564,8 +702,9 @@ fun SourcesPage(
                             end = 16.dp,
                             bottom = padding.calculateBottomPadding() + 24.dp,
                         ),
-                    // Installed sources read as one grouped list; the other tabs are separate cards.
-                    verticalArrangement = Arrangement.spacedBy(if (selectedTab == 0) 0.dp else 12.dp),
+                    // In one column installed sources read as one grouped list; everything else is separate cards.
+                    verticalArrangement =
+                        Arrangement.spacedBy(if (selectedTab == 0 && columns == 1) 0.dp else SourcesGridSpacing),
                 ) {
                     if (selectedTab == 0) {
                         if (filteredInstalled.isEmpty() && displayedInstalled.isNotEmpty()) {
@@ -604,37 +743,14 @@ fun SourcesPage(
                                 }
                             }
                         }
-                        itemsIndexed(
+                        sourceCards(
                             filteredInstalled,
-                            key = { _, source -> "installed:${source.key}" },
-                        ) { index, source ->
+                            columns,
+                            key = { source -> "installed:${source.key}" },
+                            grouped = true,
+                        ) { source ->
                             val enableLabel = "${stringResource(Res.string.source_enable)} · ${source.name}"
-                            val corner = CardDefaults.CornerRadius
                             BasicComponent(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(
-                                            RoundedCornerShape(
-                                                topStart = if (index == 0) corner else 0.dp,
-                                                topEnd = if (index == 0) corner else 0.dp,
-                                                bottomStart =
-                                                    if (index ==
-                                                        filteredInstalled.lastIndex
-                                                    ) {
-                                                        corner
-                                                    } else {
-                                                        0.dp
-                                                    },
-                                                bottomEnd =
-                                                    if (index == filteredInstalled.lastIndex) {
-                                                        corner
-                                                    } else {
-                                                        0
-                                                            .dp
-                                                    },
-                                            ),
-                                        ).background(MiuixTheme.colorScheme.surfaceContainer),
                                 title = sourceTr(source.name, source),
                                 summary =
                                     listOfNotNull(
@@ -654,50 +770,53 @@ fun SourcesPage(
                                     ).joinToString(" · "),
                                 startAction = { SourceMonogram(source.name) },
                                 endActions = {
-                                    if (updates.containsKey(source.key)) {
-                                        SourceActionButton(
-                                            icon = MiuixIcons.Symbol.Update.vector,
-                                            label =
-                                                stringResource(
-                                                    if (updatingSources[source.key] == true) {
-                                                        Res.string.updating
-                                                    } else {
-                                                        Res.string.update
-                                                    },
-                                                ),
-                                            enabled = busy[source.key] != true,
-                                            busy = updatingSources[source.key] == true,
-                                            primary = true,
-                                            onClick = {
-                                                launchSourceOperation(source.key, updating = true) {
-                                                    when (val result = container.sourceService.update(source.key)) {
-                                                        is AppResult.Success -> {
-                                                            getString(Res.string.updated_name, result.value.name)
-                                                        }
-
-                                                        is AppResult.Failure -> {
-                                                            if (result.throwable is CancellationException) {
-                                                                throw result.throwable
+                                    // The update action is taller than the switch; keep both on one centre line.
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (updates.containsKey(source.key)) {
+                                            SourceActionButton(
+                                                icon = MiuixIcons.Symbol.Update.vector,
+                                                label =
+                                                    stringResource(
+                                                        if (updatingSources[source.key] == true) {
+                                                            Res.string.updating
+                                                        } else {
+                                                            Res.string.update
+                                                        },
+                                                    ),
+                                                enabled = busy[source.key] != true,
+                                                busy = updatingSources[source.key] == true,
+                                                primary = true,
+                                                onClick = {
+                                                    launchSourceOperation(source.key, updating = true) {
+                                                        when (val result = container.sourceService.update(source.key)) {
+                                                            is AppResult.Success -> {
+                                                                getString(Res.string.updated_name, result.value.name)
                                                             }
-                                                            result.message
+
+                                                            is AppResult.Failure -> {
+                                                                if (result.throwable is CancellationException) {
+                                                                    throw result.throwable
+                                                                }
+                                                                result.message
+                                                            }
                                                         }
                                                     }
+                                                },
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                        }
+                                        Switch(
+                                            checked = source.enabled,
+                                            enabled = busy[source.key] != true,
+                                            modifier = Modifier.semantics { contentDescription = enableLabel },
+                                            onCheckedChange = { enabled ->
+                                                launchSourceOperation(source.key) {
+                                                    container.sourceService.setEnabled(source.key, enabled)
+                                                    null
                                                 }
                                             },
                                         )
-                                        Spacer(Modifier.width(8.dp))
                                     }
-                                    Switch(
-                                        checked = source.enabled,
-                                        enabled = busy[source.key] != true,
-                                        modifier = Modifier.semantics { contentDescription = enableLabel },
-                                        onCheckedChange = { enabled ->
-                                            launchSourceOperation(source.key) {
-                                                container.sourceService.setEnabled(source.key, enabled)
-                                                null
-                                            }
-                                        },
-                                    )
                                 },
                                 onClick = {
                                     if (busy[source.key] != true) navigate(AppRoute.SourceSettings(source.key))
@@ -747,7 +866,11 @@ fun SourcesPage(
                                 )
                             }
                         }
-                        items(filteredAvailable, key = { candidate -> "available:${candidate.id}" }) { candidate ->
+                        sourceCards(
+                            filteredAvailable,
+                            columns,
+                            key = { candidate -> "available:${candidate.id}" },
+                        ) { candidate ->
                             val entry = candidate.entry
                             val isInstalled = entry.key in installedKeys
                             val binding = bindings[entry.key]
@@ -757,66 +880,64 @@ fun SourcesPage(
                             val actionIcon =
                                 (if (isInstalled) MiuixIcons.Symbol.Link else MiuixIcons.Symbol.Download)
                                     .vector
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                BasicComponent(
-                                    title = entry.name,
-                                    summary = listOfNotNull(entry.version, entry.description).joinToString(" · "),
-                                    startAction = { SourceMonogram(entry.name) },
-                                    endActions = {
-                                        SourceActionButton(
-                                            icon = actionIcon,
-                                            label =
-                                                stringResource(
-                                                    when {
-                                                        isBound -> Res.string.source_binding_current
-                                                        isRebinding -> Res.string.source_binding_change
-                                                        isInstalled -> Res.string.source_binding_pin
-                                                        busy[entry.key] == true -> Res.string.installing
-                                                        else -> Res.string.install
-                                                    },
-                                                ),
-                                            enabled = !isBound && busy[entry.key] != true && catalogReady,
-                                            busy = !isInstalled && busy[entry.key] == true,
-                                            onClick = {
-                                                if (isInstalled) {
-                                                    bindingCandidate = candidate
-                                                    bindingSource = entry.key to entry.name
-                                                } else {
-                                                    launchSourceOperation(entry.key) {
-                                                        val result =
-                                                            container.sourceService.install(
-                                                                entry,
-                                                                candidate.repository.url,
-                                                            )
-                                                        (result as? AppResult.Failure)?.message
-                                                            ?: getString(Res.string.installed_name, entry.name)
-                                                    }
+                            BasicComponent(
+                                title = entry.name,
+                                summary = listOfNotNull(entry.version, entry.description).joinToString(" · "),
+                                startAction = { SourceMonogram(entry.name) },
+                                endActions = {
+                                    SourceActionButton(
+                                        icon = actionIcon,
+                                        label =
+                                            stringResource(
+                                                when {
+                                                    isBound -> Res.string.source_binding_current
+                                                    isRebinding -> Res.string.source_binding_change
+                                                    isInstalled -> Res.string.source_binding_pin
+                                                    busy[entry.key] == true -> Res.string.installing
+                                                    else -> Res.string.install
+                                                },
+                                            ),
+                                        enabled = !isBound && busy[entry.key] != true && catalogReady,
+                                        busy = !isInstalled && busy[entry.key] == true,
+                                        onClick = {
+                                            if (isInstalled) {
+                                                bindingCandidate = candidate
+                                                bindingSource = entry.key to entry.name
+                                            } else {
+                                                launchSourceOperation(entry.key) {
+                                                    val result =
+                                                        container.sourceService.install(
+                                                            entry,
+                                                            candidate.repository.url,
+                                                        )
+                                                    (result as? AppResult.Failure)?.message
+                                                        ?: getString(Res.string.installed_name, entry.name)
                                                 }
-                                            },
-                                        )
-                                    },
+                                            }
+                                        },
+                                    )
+                                },
+                            )
+                            // The same source can come from several repositories, so its origin stays visible.
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    candidate.repository.name,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
-                                // The same source can come from several repositories, so its origin stays visible.
-                                Column(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    Text(
-                                        candidate.repository.name,
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    )
-                                    Text(
-                                        candidate.scriptUrl,
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                                Text(
+                                    candidate.scriptUrl,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     } else {
@@ -842,10 +963,14 @@ fun SourcesPage(
                                 )
                             }
                         }
-                        items(filteredRepositories, key = { "repository:${it.key}" }) { row ->
+                        sourceCards(
+                            filteredRepositories,
+                            columns,
+                            key = { row -> "repository:${row.key}" },
+                        ) { row ->
                             val catalog = row.catalog
                             val repository = catalog.repository
-                            SourceRepositoryCard(
+                            SourceRepositoryCardContent(
                                 catalog = catalog,
                                 busy = busy["repository:${repository.id}"] == true,
                                 canEdit = row.canEdit,

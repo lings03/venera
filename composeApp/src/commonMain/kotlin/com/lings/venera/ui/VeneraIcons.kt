@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.CloudFill
-import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Favorites
 import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
 import top.yukonga.miuix.kmp.icon.symbol.GridView
@@ -21,7 +20,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.SelectAll
-import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
 
 @Immutable
 data class SelectableIcon(
@@ -116,13 +114,9 @@ object VeneraIcons {
         }
     }
 
-    val Upload: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
-        MiuixIcons.Symbol.UploadCloud.vector
-    }
+    val Upload: ImageVector by lazy(LazyThreadSafetyMode.NONE) { cloudTransferIcon(upload = true) }
 
-    val Download: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
-        MiuixIcons.Symbol.Download.vector
-    }
+    val Download: ImageVector by lazy(LazyThreadSafetyMode.NONE) { cloudTransferIcon(upload = false) }
 }
 
 private val iconBrush = SolidColor(Color.Black)
@@ -230,6 +224,34 @@ private fun exploreIcon(filled: Boolean): ImageVector =
                 lineTo(8F, 16F)
                 lineTo(10.5F, 10.5F)
                 close()
+            }
+        }
+    }
+
+/**
+ * Upload and download share one cloud whose base is open, so the arrow can pass through it at a
+ * readable size and the pair differs only in direction.
+ */
+private fun cloudTransferIcon(upload: Boolean): ImageVector =
+    buildIcon(if (upload) "CloudUpload.Outlined" else "CloudDownload.Outlined") {
+        addOutlinedPath {
+            moveTo(5.75F, 16.53F)
+            arcTo(3.5F, 3.5F, 0F, isMoreThanHalf = false, isPositiveArc = true, x1 = 5.707F, y1 = 10.494F)
+            arcTo(5.5F, 5.5F, 0F, isMoreThanHalf = false, isPositiveArc = true, x1 = 11F, y1 = 3.5F)
+            arcTo(5.5F, 5.5F, 0F, isMoreThanHalf = false, isPositiveArc = true, x1 = 16.5F, y1 = 9F)
+            arcTo(4F, 4F, 0F, isMoreThanHalf = false, isPositiveArc = true, x1 = 18.5F, y1 = 16.464F)
+            if (upload) {
+                moveTo(12F, 20.5F)
+                verticalLineTo(11F)
+                moveTo(8.75F, 14.25F)
+                lineTo(12F, 11F)
+                lineTo(15.25F, 14.25F)
+            } else {
+                moveTo(12F, 10.5F)
+                verticalLineTo(20.5F)
+                moveTo(8.75F, 17.25F)
+                lineTo(12F, 20.5F)
+                lineTo(15.25F, 17.25F)
             }
         }
     }

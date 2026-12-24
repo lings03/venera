@@ -134,7 +134,11 @@ class ComicSourceServiceTest {
             try {
                 service.reload()
                 assertEquals("true", database.sources.getData("lazy_source", "initialized"))
-                assertTrue(fileSystem.list(root / "cache" / "quickjs_bytecode").isNotEmpty())
+                val cache = root / "cache" / "quickjs_bytecode"
+                val bytecodes = fileSystem.list(cache / QUICKJS_KT_VERSION)
+                assertTrue(bytecodes.isNotEmpty())
+                // Earlier builds stored the same filenames directly under the unversioned directory.
+                bytecodes.forEach { fileSystem.atomicMove(it, cache / it.name) }
                 val cachedMetadata = assertNotNull(database.sources.getData("lazy_source", SOURCE_INFO_CACHE_KEY))
                 database.sources.deleteData("lazy_source", "initialized")
                 database.sources.deleteData("lazy_source", SOURCE_INFO_CACHE_KEY)
@@ -169,6 +173,7 @@ class ComicSourceServiceTest {
 
                 assertIs<AppResult.Success<ExplorePageContent>>(service.explore("lazy_source", pageIndex = 0))
                 assertEquals("true", database.sources.getData("lazy_source", "initialized"))
+                assertEquals(bytecodes, fileSystem.list(cache / QUICKJS_KT_VERSION))
                 service.close()
                 database.sources.deleteData("lazy_source", "initialized")
 

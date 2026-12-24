@@ -21,9 +21,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 data class FollowUpdatesReport(
     val checked: Int,
@@ -50,6 +53,7 @@ class FollowUpdatesService(
     private val settingsStore: SettingsStore,
     private val implicitDataStore: ImplicitDataStore,
     private val collectionRepository: ComicCollectionRepository? = null,
+    private val itemTimeout: Duration = 30.seconds,
 ) {
     private val operationMutex = Mutex()
     private val rateLimits = FollowUpdateRateLimits(implicitDataStore)
@@ -129,7 +133,11 @@ class FollowUpdatesService(
                     )
                     return@forEachIndexed
                 }
-                val result = loadDetailsWithRetry(item)
+                // The source holds the shared JS engine until loadInfo returns. Bound the whole
+                // check, including retries, so a stalled promise cannot block the rest of the queue.
+                val result =
+                    withTimeoutOrNull(itemTimeout) { loadDetailsWithRetry(item) }
+                        ?: AppResult.Failure("Timed out checking ${item.sourceKey} after $itemTimeout")
                 // Some source adapters wrap failures. Never persist a cancelled request as a failure.
                 currentCoroutineContext().ensureActive()
                 if (result is AppResult.Failure && result.isRateLimitedFailure()) {

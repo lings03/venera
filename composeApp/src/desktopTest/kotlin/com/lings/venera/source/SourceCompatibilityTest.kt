@@ -5,17 +5,24 @@ import com.lings.venera.core.AppResult
 import com.lings.venera.core.LogLevel
 import com.lings.venera.data.AppDatabase
 import com.lings.venera.data.DatabaseCookieStorage
+import com.lings.venera.data.FollowUpdatesReport
+import com.lings.venera.data.FollowUpdatesService
 import com.lings.venera.data.followUpdateDecision
+import com.lings.venera.model.CategoryDefinition
 import com.lings.venera.model.ComicDetails
 import com.lings.venera.model.ComicSourceInfo
+import com.lings.venera.model.FavoriteItem
 import com.lings.venera.model.ImageLoadingConfig
 import com.lings.venera.model.SourceIndexEntry
 import com.lings.venera.model.comicUpdateTimeMarker
 import com.lings.venera.model.displayComicUpdateTime
 import com.lings.venera.model.normalizedComicUpdateDate
 import com.lings.venera.network.NetworkClient
+import com.lings.venera.settings.ImplicitDataStore
 import com.lings.venera.settings.SettingsStore
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okio.FileSystem
@@ -38,6 +45,56 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Host-side tolerance for venera sources written against upstream forks. */
 class SourceCompatibilityTest {
+    @Test
+    fun stalledFirstFollowCheckReleasesCategoriesAndChecksTheNextComic() =
+        withSources(
+            mapOf(
+                "pending.js" to
+                    """
+                    class Pending extends ComicSource {
+                        name = "Pending";
+                        key = "pending";
+                        version = "1.0.0";
+                        category = {title: "Browse", parts: [{type: "dynamic", loader: () => ["All"]}]};
+                        categoryComics = {};
+                        comic = {
+                            loadInfo: async id => {
+                                if (id === "first") {
+                                    this.saveData("entered", true);
+                                    await new Promise(() => {});
+                                }
+                                return new ComicDetails({title: "Loaded", cover: "cover"});
+                            }
+                        };
+                    }
+                    """.trimIndent(),
+            ),
+        ) { fixture ->
+            val favorites = fixture.database.favorites
+            fixture.settings.update { it.copy(followUpdatesFolder = "test") }
+            favorites.add(FavoriteItem("test", "first", "pending", "First", "cover", createdAt = 1, displayOrder = 1))
+            favorites.add(FavoriteItem("test", "next", "pending", "Next", "cover", createdAt = 2, displayOrder = 2))
+            val follow =
+                FollowUpdatesService(
+                    favorites,
+                    fixture.service,
+                    fixture.settings,
+                    ImplicitDataStore(FileSystem.SYSTEM, fixture.root).also { it.load() },
+                    itemTimeout = 500.milliseconds,
+                )
+            val progress = mutableListOf<Int>()
+            withTimeout(5.seconds) {
+                val check = async { follow.checkNow { progress += it.current } }
+                while (fixture.database.sources.getData("pending", "entered") == null) delay(10)
+                val category = assertIs<AppResult.Success<CategoryDefinition>>(fixture.service.category("pending"))
+                assertEquals("Browse", category.value.title)
+                val report = assertIs<AppResult.Success<FollowUpdatesReport>>(check.await()).value
+                assertEquals(1, report.failed)
+                assertEquals(listOf(0, 1, 1, 2), progress)
+                assertEquals("Loaded", favorites.allNow("test").single { it.comicId == "next" }.title)
+            }
+        }
+
     @Test
     fun thumbnailLoadReceivesComicIdAndAwaitsAsyncConfigAndResponse() =
         withSources(mapOf("compat.js" to COMPAT_SOURCE)) { fixture ->
@@ -273,6 +330,7 @@ class SourceCompatibilityTest {
         val root: Path,
         val database: AppDatabase,
         val service: ComicSourceService,
+        val settings: SettingsStore,
     )
 
     private fun withSources(
@@ -301,7 +359,7 @@ class SourceCompatibilityTest {
             )
         try {
             if (files.isNotEmpty()) service.reload()
-            block(Fixture(root, database, service))
+            block(Fixture(root, database, service, settings))
         } finally {
             service.close()
             network.close()

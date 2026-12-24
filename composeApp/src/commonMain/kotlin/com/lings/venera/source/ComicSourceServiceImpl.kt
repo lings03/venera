@@ -124,7 +124,8 @@ private class JvmComicSourceService(
     private val sourceInitTimeout: Duration,
 ) : ComicSourceService {
     private val sourceDirectory = platformServices.paths.dataDirectory / "comic_source"
-    private val bytecodeCacheDirectory = platformServices.paths.cacheDirectory / "quickjs_bytecode"
+    // Loading incompatible bytecode can hang in native code before the recompile fallback runs.
+    private val bytecodeCacheDirectory = platformServices.paths.cacheDirectory / "quickjs_bytecode" / QUICKJS_KT_VERSION
     private val mutex = Mutex()
     private val mutationMutex = Mutex()
     private val runtimeLifecycleLock = Any()

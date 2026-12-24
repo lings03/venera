@@ -119,13 +119,26 @@ fun BackupPage(
     val syncStatus by container.dataSyncService.status.collectAsState()
     val syncConfig = settings.webdav
     val archiveConfig = settings.backupWebdav
-    var syncServer by remember(syncConfig) { mutableStateOf(syncConfig.getOrNull(0).orEmpty()) }
-    var syncUsername by remember(syncConfig) { mutableStateOf(syncConfig.getOrNull(1).orEmpty()) }
-    var syncPassword by remember(syncConfig) { mutableStateOf(syncConfig.getOrNull(2).orEmpty()) }
-    var archiveServer by remember(archiveConfig) { mutableStateOf(archiveConfig.getOrNull(0).orEmpty()) }
-    var archiveUsername by remember(archiveConfig) { mutableStateOf(archiveConfig.getOrNull(1).orEmpty()) }
-    var archivePassword by remember(archiveConfig) { mutableStateOf(archiveConfig.getOrNull(2).orEmpty()) }
-    var archiveDirectory by remember(settings.backupWebdavPath) { mutableStateOf(settings.backupWebdavPath) }
+    // One state object per field for the page's lifetime. Keying remember() on the saved config would
+    // swap the objects after the first save, leaving the fields and click handlers on different copies.
+    var syncServer by remember { mutableStateOf(syncConfig.getOrNull(0).orEmpty()) }
+    var syncUsername by remember { mutableStateOf(syncConfig.getOrNull(1).orEmpty()) }
+    var syncPassword by remember { mutableStateOf(syncConfig.getOrNull(2).orEmpty()) }
+    var archiveServer by remember { mutableStateOf(archiveConfig.getOrNull(0).orEmpty()) }
+    var archiveUsername by remember { mutableStateOf(archiveConfig.getOrNull(1).orEmpty()) }
+    var archivePassword by remember { mutableStateOf(archiveConfig.getOrNull(2).orEmpty()) }
+    var archiveDirectory by remember { mutableStateOf(settings.backupWebdavPath) }
+    LaunchedEffect(syncConfig) {
+        syncServer = syncConfig.getOrNull(0).orEmpty()
+        syncUsername = syncConfig.getOrNull(1).orEmpty()
+        syncPassword = syncConfig.getOrNull(2).orEmpty()
+    }
+    LaunchedEffect(archiveConfig) {
+        archiveServer = archiveConfig.getOrNull(0).orEmpty()
+        archiveUsername = archiveConfig.getOrNull(1).orEmpty()
+        archivePassword = archiveConfig.getOrNull(2).orEmpty()
+    }
+    LaunchedEffect(settings.backupWebdavPath) { archiveDirectory = settings.backupWebdavPath }
     var message by remember { mutableStateOf<String?>(null) }
     var restartNotice by remember { mutableStateOf<String?>(null) }
     var confirmLegacyImport by remember { mutableStateOf(false) }

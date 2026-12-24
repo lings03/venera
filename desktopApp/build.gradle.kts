@@ -1,3 +1,4 @@
+import org.jetbrains.compose.desktop.application.dsl.AotMode
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import java.util.zip.ZipFile
 
@@ -83,6 +84,8 @@ compose.desktop {
         jvmArgs("--add-opens", "java.desktop/java.awt.peer=ALL-UNNAMED")
         jvmArgs("--enable-native-access=ALL-UNNAMED")
         jvmArgs("-Dvenera.versionName=$veneraVersionName")
+        // JDK 25 reports AOT adapters it regenerates as warnings on stdout, which the headless CLI shares.
+        jvmArgs("-Xlog:aot*=error")
         if (System.getProperty("os.name").contains("Mac", ignoreCase = true)) {
             jvmArgs("--add-opens", "java.desktop/sun.lwawt=ALL-UNNAMED")
             jvmArgs("--add-opens", "java.desktop/sun.lwawt.macosx=ALL-UNNAMED")
@@ -95,6 +98,13 @@ compose.desktop {
             joinOutputJars.set(true)
             configurationFiles.from("compose-desktop.pro")
             configurationFiles.from(proguardServiceRules.map { it.outputs.files })
+        }
+
+        // A cold JVM loads, verifies and interprets every page's code the first time it opens. The release
+        // build runs the packaged app once with -Dcompose.aot.training-run=true (see AotTrainingRun.kt) and
+        // ships the JDK AOT cache it produces, so startup and first page opens reuse those classes and profiles.
+        buildTypes.release.aot {
+            mode = AotMode.AotPrebuild
         }
 
         nativeDistributions {
@@ -146,7 +156,7 @@ val verifyReleaseBytecode =
         doLast { marker.get().asFile.writeText("ok\n") }
     }
 tasks
-    .matching { it.name == "createReleaseDistributable" }
+    .matching { it.name == "createReleaseDistributable" || it.name == "createReleaseAotArchive" }
     .configureEach { dependsOn(verifyReleaseBytecode) }
 
 if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {

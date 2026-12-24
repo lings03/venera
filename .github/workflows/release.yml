@@ -1,0 +1,124 @@
+name: Release
+run-name: ${{ github.event.head_commit.message || 'Release (manual)' }}
+
+# Every push to `release` is one squashed "Release vX.Y.Z" commit. Build the installers from it and
+# publish them as the GitHub release the in-app update check reads.
+on:
+  push:
+    branches:
+      - release
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the version and signing secrets
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_PROPERTIES: ${{ secrets.ANDROID_KEY_PROPERTIES }}
+        run: |
+          version=$(sed -n 's/^venera\.versionName=//p' gradle.properties | tr -d '[:space:]')
+          subject=$(git log -1 --format=%s)
+          if [ "$subject" != "Release v$version" ]; then
+            echo "::error::The commit is '$subject' but venera.versionName is '$version'."
+            exit 1
+          fi
+          if [ -z "$KEYSTORE" ] || [ -z "$KEY_PROPERTIES" ]; then
+            echo "::error::Set the ANDROID_KEYSTORE_BASE64 and ANDROID_KEY_PROPERTIES secrets to sign the APK."
+            exit 1
+          fi
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::error::Release v$version already exists."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: microsoft
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Install signing material
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_PROPERTIES: ${{ secrets.ANDROID_KEY_PROPERTIES }}
+        run: |
+          printf '%s\n' "$KEY_PROPERTIES" > key.properties
+          store=$(sed -n 's/^storeFile=//p' key.properties | tr -d '\r')
+          mkdir -p "$(dirname "$store")"
+          printf '%s' "$KEYSTORE" | base64 --decode > "$store"
+      - name: Build the signed APK
+        run: ./gradlew --console=plain :androidApp:assembleRelease
+      - name: Verify the signature
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify androidApp/build/outputs/apk/release/androidApp-release.apk
+          mkdir dist
+          cp androidApp/build/outputs/apk/release/androidApp-release.apk "dist/Venera-$VERSION-android-arm64.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: dist/*.apk
+          if-no-files-found: error
+
+  windows:
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: microsoft
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v6
+      # Runs the packaged app once to record the JDK AOT cache shipped with it (see AotTrainingRun.kt).
+      - name: Build the installer
+        run: ./gradlew.bat --console=plain :desktopApp:packageWindowsInstaller
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: desktopApp/build/compose/binaries/main-release/inno/*-setup.exe
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, android, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          (cd dist && sha256sum *)
+          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "v$VERSION" --notes ""

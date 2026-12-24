@@ -220,8 +220,9 @@ private fun sourceBindingStatus(
     }
 }
 
+/** The body of a repository card; the caller supplies the card surface. */
 @Composable
-internal fun SourceRepositoryCard(
+internal fun SourceRepositoryCardContent(
     catalog: RepositoryCatalog,
     busy: Boolean,
     canEdit: Boolean,
@@ -232,49 +233,47 @@ internal fun SourceRepositoryCard(
 ) {
     val repository = catalog.repository
     val enableLabel = stringResource(Res.string.source_repository_enable, repository.name)
-    Card(modifier = Modifier.fillMaxWidth()) {
-        BasicComponent(
-            title = repository.name,
-            summary = repository.url,
-            endActions = {
-                Switch(
-                    checked = repository.enabled,
-                    enabled = !busy && canEdit,
-                    modifier = Modifier.semantics { contentDescription = enableLabel },
-                    onCheckedChange = onEnabledChange,
-                )
+    BasicComponent(
+        title = repository.name,
+        summary = repository.url,
+        endActions = {
+            Switch(
+                checked = repository.enabled,
+                enabled = !busy && canEdit,
+                modifier = Modifier.semantics { contentDescription = enableLabel },
+                onCheckedChange = onEnabledChange,
+            )
+        },
+    )
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        RepositorySummaryText(
+            when {
+                !repository.enabled -> stringResource(Res.string.disabled)
+                catalog.loading -> stringResource(Res.string.loading_comic_source_list)
+                catalog.error != null -> catalog.error
+                else -> stringResource(Res.string.source_repository_sources_count, catalog.entries.size)
             },
         )
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            RepositorySummaryText(
-                when {
-                    !repository.enabled -> stringResource(Res.string.disabled)
-                    catalog.loading -> stringResource(Res.string.loading_comic_source_list)
-                    catalog.error != null -> catalog.error
-                    else -> stringResource(Res.string.source_repository_sources_count, catalog.entries.size)
-                },
+            SourceActionButton(
+                MiuixIcons.Symbol.Edit.vector,
+                stringResource(Res.string.edit),
+                enabled = !busy && canEdit,
+                onClick = onEdit,
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SourceActionButton(
-                    MiuixIcons.Symbol.Edit.vector,
-                    stringResource(Res.string.edit),
-                    enabled = !busy && canEdit,
-                    onClick = onEdit,
-                )
-                SourceActionButton(
-                    MiuixIcons.Symbol.Delete.vector,
-                    stringResource(Res.string.remove),
-                    enabled = !busy && canRemove,
-                    destructive = true,
-                    onClick = onRemove,
-                )
-            }
+            SourceActionButton(
+                MiuixIcons.Symbol.Delete.vector,
+                stringResource(Res.string.remove),
+                enabled = !busy && canRemove,
+                destructive = true,
+                onClick = onRemove,
+            )
         }
     }
 }

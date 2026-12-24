@@ -223,21 +223,6 @@ class AppFeedbackState internal constructor(
     }
 }
 
-fun Modifier.horizontalWheelScroll(state: LazyListState): Modifier =
-    pointerInput(state) {
-        awaitPointerEventScope {
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.type != PointerEventType.Scroll) continue
-                val delta = event.changes.firstOrNull()?.scrollDelta ?: continue
-                val distance = if (delta.y != 0F) delta.y else delta.x
-                if (distance == 0F) continue
-                val consumed = state.dispatchRawDelta(distance)
-                if (consumed != 0F) event.changes.forEach { change -> change.consume() }
-            }
-        }
-    }
-
 val LocalAppFeedback = compositionLocalOf<AppFeedbackState> { error("App feedback is not available") }
 
 @Composable

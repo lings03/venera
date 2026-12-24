@@ -25,8 +25,9 @@ class DataSyncRevisionTest {
     @Test
     fun formatsAndParsesRevisionedNames() {
         val name = SyncFileNames.format(revision = 12, epochMillis = 1_731_650_000_000, deviceTag = "kdhapmbc")
-        assertEquals("1731650000000-r12-kdhapmbc.venera", name)
+        assertEquals("1731650000000-r12-kdhapmbc.json", name)
         val file = assertNotNull(SyncFileNames.parse(name, etag = "\"abc\""))
+        assertTrue(file.isManifest)
         assertEquals(12L, file.revision)
         assertEquals(1_731_650_000_000L, file.timestamp)
         assertEquals("kdhapmbc", file.deviceTag)
@@ -236,6 +237,43 @@ class DataSyncRevisionTest {
             setOf("1-r5-abcd.venera", "1000.venera", "20000-1.venera"),
             files.map(RemoteSyncFile::name).toSet(),
         )
+    }
+
+    @Test
+    fun wholeSnapshotRevisionsStillParseNextToManifests() {
+        val whole = assertNotNull(SyncFileNames.parse("1731650000000-r11-kdhapmbc.venera"))
+        assertFalse(whole.isManifest)
+        assertEquals(11L, whole.revision)
+        val files = parsePropfindSyncFiles("garbage 1-r5-abcd.json and 1-r4-abcd.venera")
+        assertEquals(setOf("1-r5-abcd.json", "1-r4-abcd.venera"), files.map(RemoteSyncFile::name).toSet())
+    }
+
+    @Test
+    fun parsesChunkListingWithModificationTimes() {
+        val hash = "0123456789abcdef".repeat(4)
+        val other = "f".repeat(64)
+        val oneDigitDay = "e".repeat(64)
+        val xml =
+            """
+            <D:multistatus xmlns:D="DAV:">
+              <D:response><D:href>/dav/venera/chunks/</D:href></D:response>
+              <D:response><D:href>/dav/venera/chunks/$hash.json.gz</D:href>
+                <D:propstat><D:prop><D:getlastmodified>Fri, 15 Nov 2024 06:33:20 GMT</D:getlastmodified>
+                </D:prop></D:propstat></D:response>
+              <D:response><D:href>/dav/venera/chunks/$other.json.gz</D:href></D:response>
+              <D:response><D:href>/dav/venera/chunks/$oneDigitDay.json.gz</D:href>
+                <D:propstat><D:prop><D:getlastmodified>Tue, 5 Nov 2024 06:33:20 GMT</D:getlastmodified>
+                </D:prop></D:propstat></D:response>
+              <D:response><D:href>/dav/venera/chunks/notes.txt</D:href></D:response>
+            </D:multistatus>
+            """.trimIndent()
+
+        val chunks = parsePropfindSyncChunks(xml).associateBy(RemoteSyncChunk::hash)
+
+        assertEquals(setOf(hash, other, oneDigitDay), chunks.keys)
+        assertEquals(1_731_652_400_000L, chunks.getValue(hash).lastModified)
+        assertNull(chunks.getValue(other).lastModified)
+        assertEquals(1_731_652_400_000L - 10 * MILLIS_PER_DAY, chunks.getValue(oneDigitDay).lastModified)
     }
 
     @Test
