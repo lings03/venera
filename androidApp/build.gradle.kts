@@ -23,7 +23,7 @@ android {
         applicationId = "com.lings.venera"
         minSdk = 29
         targetSdk = 37
-        versionCode = 2002
+        versionCode = 2003
         versionName = veneraVersionName
         ndk {
             abiFilters += "arm64-v8a"

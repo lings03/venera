@@ -354,6 +354,10 @@ class DesktopPlatformServices(
                     KCEF.init(
                         builder = {
                             installDir((paths.dataDirectory / "kcef-bundle").toFile())
+                            download {
+                                github()
+                                transformHttpResponse(::resolveJcefDownload)
+                            }
                             progress {
                                 onDownloading { progress ->
                                     mutableWebViewRuntimeState.value =

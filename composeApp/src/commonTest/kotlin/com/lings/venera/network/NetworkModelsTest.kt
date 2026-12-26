@@ -41,6 +41,7 @@ class NetworkModelsTest {
         assertEquals(1, setOf(first, second).size)
         assertNotEquals(first, first.copy(body = byteArrayOf(1, 3)))
         assertNotEquals(first, first.copy(status = 201))
+        assertNotEquals(first, first.copy(finalUrl = "https://example.com/tag/v2.0.3"))
         assertNotEquals(first, first.copy(headers = mapOf("Content-Type" to "application/json")))
     }
 }

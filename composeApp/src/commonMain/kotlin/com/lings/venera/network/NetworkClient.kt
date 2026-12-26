@@ -66,6 +66,7 @@ data class NetworkResponse(
     val status: Int,
     val headers: Map<String, String>,
     val body: ByteArray,
+    val finalUrl: String? = null,
 ) {
     override fun equals(other: Any?): Boolean =
         this === other ||
@@ -73,6 +74,7 @@ data class NetworkResponse(
                 other is NetworkResponse &&
                     status == other.status &&
                     headers == other.headers &&
+                    finalUrl == other.finalUrl &&
                     body.contentEquals(other.body)
             )
 
@@ -80,6 +82,7 @@ data class NetworkResponse(
         var result = status
         result = 31 * result + headers.hashCode()
         result = 31 * result + body.contentHashCode()
+        result = 31 * result + finalUrl.hashCode()
         return result
     }
 }
@@ -366,6 +369,7 @@ private suspend fun HttpResponse.toNetworkResponse(): NetworkResponse =
         status = status.value,
         headers = headers.entries().associate { (name, values) -> name to values.joinToString(",") },
         body = bodyAsBytes(),
+        finalUrl = call.request.url.toString(),
     )
 
 class CloudflareChallengeException(

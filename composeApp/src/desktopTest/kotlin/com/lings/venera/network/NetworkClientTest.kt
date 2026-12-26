@@ -25,6 +25,33 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class NetworkClientTest {
     @Test
+    fun responseExposesTheDestinationOfALatestReleaseRedirect() =
+        runBlocking {
+            val database = AppDatabase(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, schema = VeneraDatabase.Schema))
+            val client = NetworkClient(DatabaseCookieStorage(database.database), AppSettings())
+            val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+            val base = "http://127.0.0.1:${server.address.port}"
+            server.createContext("/latest") { exchange ->
+                exchange.responseHeaders.add("Location", "/tag/v2.0.3")
+                exchange.sendResponseHeaders(302, -1)
+                exchange.close()
+            }
+            server.createContext("/tag/v2.0.3") { exchange ->
+                exchange.sendResponseHeaders(200, -1)
+                exchange.close()
+            }
+            server.start()
+            try {
+                val response = client.request(NetworkRequest("$base/latest"))
+                assertEquals("$base/tag/v2.0.3", response.finalUrl)
+            } finally {
+                server.stop(0)
+                client.close()
+                database.close()
+            }
+        }
+
+    @Test
     fun keepsInFlightStreamsAliveWhenTransportSettingsChange() =
         runBlocking {
             val database = AppDatabase(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, schema = VeneraDatabase.Schema))
