@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -19,9 +20,10 @@ val LocalVeneraPageBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 @Composable
 fun rememberVeneraBackdrop(
     enabled: Boolean = LocalVisualEffectsEnabled.current,
+    backgroundColor: Color = MiuixTheme.colorScheme.surface,
 ): LayerBackdrop? {
     if (!enabled || !isRuntimeShaderSupported()) return null
-    return rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+    return rememberLayerBackdrop(backgroundColor = backgroundColor)
 }
 
 fun Modifier.captureVeneraBackdrop(backdrop: LayerBackdrop?): Modifier =

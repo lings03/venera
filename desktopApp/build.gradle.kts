@@ -37,6 +37,9 @@ kotlin {
                 runtimeOnly(files(rootProject.project(":composeApp").tasks.named("desktopJar")))
             }
         }
+        getByName("desktopTest").dependencies {
+            implementation(kotlin("test"))
+        }
     }
 }
 

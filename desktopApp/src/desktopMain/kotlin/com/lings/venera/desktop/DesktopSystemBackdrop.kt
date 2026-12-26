@@ -61,7 +61,7 @@ internal fun configureMacFullSizeContent(window: ComposeWindow) {
 
 internal class DesktopSystemBackdropController(
     platform: DesktopHostPlatform,
-    enabled: Boolean,
+    enabled: Boolean = true,
 ) {
     private val backend: NativeDesktopBackdrop? =
         if (!enabled) {
@@ -575,6 +575,7 @@ private class MacDesktopBackdrop : NativeDesktopBackdrop {
                 val result = runCatching { MacObjectiveC.installVisualEffect(windowPointer) }
                 EventQueue.invokeLater {
                     if (generation != installGeneration) return@invokeLater
+                    result.onSuccess { material -> AppLogger.info("Window", "macOS backdrop: $material") }
                     result.exceptionOrNull()?.let { throwable ->
                         AppLogger.warning("Window", "Could not enable macOS Vibrancy", throwable)
                     }
@@ -593,8 +594,8 @@ private class MacDesktopBackdrop : NativeDesktopBackdrop {
     ) = Unit
 
     override fun detach() {
-        // The effect belongs to the window's content view for its entire lifetime. A queued
-        // removeFromSuperview here could run after AppKit has already released that view.
+        // The window hierarchy owns the effect. Never queue removal using a pointer that
+        // AppKit may already have released during window teardown.
         generation++
     }
 }
@@ -606,11 +607,12 @@ private object MacObjectiveC {
     private val messageSendFunction: Function by lazy { library.getFunction("objc_msgSend") }
     private val selectors = ConcurrentHashMap<String, Pointer>()
 
-    fun installVisualEffect(window: Pointer) {
+    fun installVisualEffect(window: Pointer): String {
         val contentView = sendPointer(window, "contentView").requirePointer("NSWindow.contentView")
-        val effectClass = objectiveCClass("NSVisualEffectView")
-        val allocated = sendPointer(effectClass, "alloc").requirePointer("NSVisualEffectView.alloc")
-        val effectView = sendPointer(allocated, "init").requirePointer("NSVisualEffectView.init")
+        // AWT's content view hosts the Metal layers. Even its lowest subview can obscure
+        // those layers. Keep AWT as the window's content view and put the material behind it.
+        val frameView = sendPointer(contentView, "superview").requirePointer("NSWindow.contentView.superview")
+        val effectView = newView(objectiveCClass("NSVisualEffectView"))
         var addedToWindow = false
         try {
             sendVoid(effectView, "setBlendingMode:", NS_VISUAL_EFFECT_BLENDING_BEHIND_WINDOW)
@@ -619,20 +621,21 @@ private object MacObjectiveC {
             sendVoid(effectView, "setEmphasized:", NATIVE_TRUE)
             sendVoid(effectView, "setTranslatesAutoresizingMaskIntoConstraints:", NATIVE_FALSE)
 
+            sendVoid(
+                frameView,
+                "addSubview:positioned:relativeTo:",
+                effectView,
+                NS_WINDOW_BELOW,
+                contentView,
+            )
+            addedToWindow = true
+            pinToEdges(effectView, contentView)
+            val glass = addLiquidGlassIfAvailable(effectView)
             val clearColor = sendPointer(objectiveCClass("NSColor"), "clearColor").requirePointer("NSColor.clearColor")
             sendVoid(window, "setOpaque:", NATIVE_FALSE)
             sendVoid(window, "setBackgroundColor:", clearColor)
             sendVoid(window, "setHasShadow:", NATIVE_TRUE)
-
-            sendVoid(
-                contentView,
-                "addSubview:positioned:relativeTo:",
-                effectView,
-                NS_WINDOW_BELOW,
-                null,
-            )
-            addedToWindow = true
-            pinToEdges(effectView, contentView)
+            return if (glass) "Liquid Glass" else "Vibrancy"
         } catch (throwable: Throwable) {
             if (addedToWindow) sendVoid(effectView, "removeFromSuperview")
             throw throwable
@@ -640,6 +643,30 @@ private object MacObjectiveC {
             // Balance alloc/init. A successful addSubview retains the view.
             sendVoid(effectView, "release")
         }
+    }
+
+    private fun newView(type: Pointer): Pointer {
+        val allocated = sendPointer(type, "alloc").requirePointer("NSView.alloc")
+        return sendPointer(allocated, "init").requirePointer("NSView.init")
+    }
+
+    // The visual effect samples the desktop. On macOS 26+ a single glass surface over it
+    // spans the title bar and sidebar. Both views stay below the AWT content.
+    private fun addLiquidGlassIfAvailable(backdrop: Pointer): Boolean {
+        val glassClass = getClassFunction.invokePointer(arrayOf("NSGlassEffectView")) ?: return false
+        return runCatching {
+            val glass = newView(glassClass)
+            try {
+                sendVoid(glass, "setTranslatesAutoresizingMaskIntoConstraints:", NATIVE_FALSE)
+                sendVoid(backdrop, "addSubview:", glass)
+                pinToEdges(glass, backdrop)
+            } catch (failure: Throwable) {
+                sendVoid(glass, "removeFromSuperview")
+                throw failure
+            } finally {
+                sendVoid(glass, "release")
+            }
+        }.onFailure { AppLogger.warning("Window", "Falling back to macOS Vibrancy", it) }.isSuccess
     }
 
     private fun pinToEdges(
@@ -766,7 +793,7 @@ private fun ComposeWindow.enableTransparentComposeLayer(): Boolean {
     return true
 }
 
-private fun Container.findSkiaLayer(): SkiaLayer? {
+internal fun Container.findSkiaLayer(): SkiaLayer? {
     components.forEach { component ->
         if (component is SkiaLayer) return component
         if (component is Container) component.findSkiaLayer()?.let { return it }

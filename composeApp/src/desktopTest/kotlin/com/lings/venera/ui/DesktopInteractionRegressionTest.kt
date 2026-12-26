@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +22,7 @@ import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -32,19 +34,58 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.lings.venera.DesktopNavigationLayout
+import com.lings.venera.DesktopNavigationShell
+import com.lings.venera.ui.components.AppUiHost
 import com.lings.venera.ui.pages.ReaderCommentsNavigation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.swing.Swing
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import org.jetbrains.skia.EncodedImageFormat
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import java.io.ByteArrayInputStream
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class DesktopInteractionRegressionTest {
+    @Test
+    fun desktopRailAndRoundedPageCornersExposeTheWindowBackdrop() =
+        runBlocking {
+            val backdrop = Color(0xFF327AAA)
+            val page = Color(0xFFEEEEEE)
+            withDesktopScene({
+                CompositionLocalProvider(
+                    LocalWindowFrameActive provides true,
+                    LocalWindowFrameRounded provides true,
+                    LocalWindowBackdropEnabled provides true,
+                    LocalVisualEffectsEnabled provides true,
+                ) {
+                    Box(Modifier.fillMaxSize().background(backdrop)) {
+                        AppUiHost {
+                            DesktopNavigationShell(
+                                selectedRoot = 0,
+                                onSelectedRoot = {},
+                                navigate = {},
+                                initiallyExpanded = true,
+                                showNavigationRail = true,
+                            ) {
+                                Box(Modifier.fillMaxSize().background(page))
+                            }
+                        }
+                    }
+                }
+            }) { scene ->
+                val pixels = scene.pixels()
+                assertEquals(backdrop.toArgb(), pixels.getRGB(4, 4), "The rail must expose the title bar material")
+                assertEquals(backdrop.toArgb(), pixels.getRGB(1279, 0), "The page corner must expose the frame")
+                assertEquals(page.toArgb(), pixels.getRGB(1260, 20), "The page itself must stay opaque")
+            }
+        }
+
     @Test
     fun readerImmersionDoesNotRecreateRailOrRetainedPages() =
         runBlocking {
@@ -146,6 +187,13 @@ private class DesktopTestScene(
     private val scene: ImageComposeScene,
 ) {
     private var time = 0L
+
+    fun pixels() =
+        scene.render(time + 1).use { image ->
+            checkNotNull(image.encodeToData(EncodedImageFormat.PNG)).use { encoded ->
+                ImageIO.read(ByteArrayInputStream(encoded.bytes))
+            }
+        }
 
     fun focusedSemantics(): String {
         fun nodes(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::nodes)

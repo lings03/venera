@@ -143,7 +143,7 @@ private fun launchDesktop(
             remember(hostPlatform) {
                 DesktopSystemBackdropController(
                     platform = hostPlatform,
-                    enabled = hostPlatform != DesktopHostPlatform.Other,
+                    enabled = !java.lang.Boolean.getBoolean("venera.disableSystemBackdrop"),
                 )
             }
         SwingWindow(
@@ -249,9 +249,12 @@ private fun launchDesktop(
                 shutdownRequested = shutdownRequested,
                 onShutdownReady = ::exitApplication,
                 onForceShutdown = ::exitApplication,
-                onStartupUiReady = {
+                onStartupUiReady = { ready ->
                     trainingRun?.reportStartup()
                     trainingRun?.report("Skiko renderer: ${window.renderApi}")
+                    if (macFullSizeContent) {
+                        AppLogger.info("Window", "macOS startup frame: ready=$ready, renderer=${window.renderApi}")
+                    }
                 },
                 trainingTour = trainingTour,
                 contentFrame = { content ->

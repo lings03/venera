@@ -127,7 +127,7 @@ import com.lings.venera.source.resolveImageRequest
 import com.lings.venera.ui.LocalAppContainer
 import com.lings.venera.ui.LocalVeneraOverlayBackdrop
 import com.lings.venera.ui.LocalVeneraPageBackdrop
-import com.lings.venera.ui.LocalWindowBackdropEnabled
+import com.lings.venera.ui.LocalWindowFrameActive
 import com.lings.venera.ui.VeneraIcons
 import com.lings.venera.ui.captureVeneraBackdrop
 import com.lings.venera.ui.comicCoverSharedKey
@@ -232,19 +232,17 @@ fun AppUiHost(
     content: @Composable () -> Unit,
 ) {
     val feedbackState = remember { AppFeedbackState(SnackbarHostState()) }
-    val overlayBackdrop = rememberVeneraBackdrop()
+    // The capture layer is also drawn on screen. Keep both layers clear over the desktop
+    // frame so the rail and the cutouts around the rounded page reveal the same material.
+    val hostColor = if (LocalWindowFrameActive.current) Color.Transparent else MiuixTheme.colorScheme.surface
+    val overlayBackdrop = rememberVeneraBackdrop(backgroundColor = hostColor)
     CompositionLocalProvider(
         LocalAppFeedback provides feedbackState,
         LocalVeneraOverlayBackdrop provides overlayBackdrop,
     ) {
         Scaffold(
             modifier = modifier.fillMaxSize(),
-            containerColor =
-                if (LocalWindowBackdropEnabled.current) {
-                    Color.Transparent
-                } else {
-                    MiuixTheme.colorScheme.surface
-                },
+            containerColor = hostColor,
             snackbarHost = {
                 val systemInsets = WindowInsets.navigationBars.union(WindowInsets.ime)
                 val systemBottom = systemInsets.asPaddingValues().calculateBottomPadding()

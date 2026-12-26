@@ -58,19 +58,9 @@ import com.lings.venera.ui.WindowFrameContentPadding
 import com.lings.venera.ui.WindowFrameCornerRadius
 import com.lings.venera.ui.windowChromeMaterialColor
 import org.jetbrains.compose.resources.stringResource
-import org.jetbrains.skiko.SkiaLayer
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import java.awt.Container
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
-
-private fun Container.findSkiaLayer(): SkiaLayer? {
-    components.forEach { component ->
-        if (component is SkiaLayer) return component
-        if (component is Container) component.findSkiaLayer()?.let { return it }
-    }
-    return null
-}
 
 @Composable
 internal fun FrameWindowScope.DesktopWindowFrame(

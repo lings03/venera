@@ -10,11 +10,21 @@
 
 **分发限制**　当前使用 ad hoc 签名，未配置 Developer ID 或 Apple 公证。GitHub 下载的应用可能被 Gatekeeper 拦截。将来配置 Developer ID 时，应同时更新 Gradle 和脚本的签名步骤，保留嵌套代码签名，再对最终 DMG 做公证和装订。[Apple 公证说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 
+## 排查窗口白屏
+
+先退出 Venera，再从终端启动一次，临时关闭原生窗口背景。下次从 Finder 打开时会恢复默认效果。
+
+```sh
+JAVA_TOOL_OPTIONS=-Dvenera.disableSystemBackdrop=true /Applications/Venera.app/Contents/MacOS/Venera
+```
+
+若关闭背景后内容恢复，请记录 macOS 版本，并对比两次启动输出中的 `macOS backdrop` 和 `macOS startup frame`。前者表示安装的原生材质，后者表示 Compose 启动回调及所用渲染器。回调完成不能单独证明屏幕上没有遮挡。
+
 ## 平台实现及仍需实机验证的部分
 
 | 范围 | 已有实现 | 首次实机验证 |
 | --- | --- | --- |
-| 窗口 | [桌面入口](../desktopApp/src/desktopMain/kotlin/com/lings/venera/desktop/Main.kt)使用系统窗口装饰和 macOS 图标。[背景控制器](../desktopApp/src/desktopMain/kotlin/com/lings/venera/desktop/DesktopSystemBackdrop.kt)在主队列安装 `NSVisualEffectView`。 | Retina 缩放、原生标题栏按钮、拖动、全屏、跨显示器位置恢复。 |
+| 窗口 | [原生背景控制器](../desktopApp/src/desktopMain/kotlin/com/lings/venera/desktop/DesktopSystemBackdrop.kt)在 AWT 内容视图后方放置一张系统毛玻璃，供标题栏和侧栏共用。macOS 26 及以上在系统提供 `NSGlassEffectView` 时叠加 Liquid Glass。保留原生窗口按钮，正文单独裁圆角。 | 冷启动时确认内容未被遮住，在明暗背景之间拖动窗口，检查标题栏和侧栏连续性、正文圆角、全屏切换及 Retina 缩放。 |
 | 数据和认证 | [平台服务](../composeApp/src/desktopMain/kotlin/com/lings/venera/platform/DesktopPlatformServices.kt)使用 `~/Library/Application Support/com.lings.venera` 和 `~/Library/Caches/com.lings.venera`，通过 `osascript` 调用 LocalAuthentication。 | 导入本地漫画，重启后读取进度。检查剪贴板、文件选择、应用锁认证成功和取消。 |
 | 原生库 | 已检查依赖内的 Mach-O 头，Skiko 0.156.1、QuickJS 1.1.4、sqlite-jdbc 3.53.4.0 和 JNA JPMS 5.19.1 均提供 arm64 资源。 | 从实际下载并安装的应用加载漫画源，检查数据库读写和窗口背景效果。 |
 | 内嵌浏览器 | KCEF 首次启用时在应用数据目录安装 `kcef-bundle`，该过程独立于应用打包。 | 使用新账户测试 JCEF Helper、登录、Cookie 保存及退出。断网时验证本地阅读仍可使用。 |

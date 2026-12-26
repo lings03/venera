@@ -1645,7 +1645,7 @@ private fun NavigationRoutePage(
 }
 
 @Composable
-private fun DesktopNavigationShell(
+internal fun DesktopNavigationShell(
     selectedRoot: Int,
     onSelectedRoot: (Int) -> Unit,
     navigate: (AppRoute) -> Unit,
