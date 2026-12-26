@@ -93,6 +93,48 @@ class FollowUpdateScopeTest {
     }
 
     @Test
+    fun scopedQueriesMatchCopySelectionIncludingUnavailableAndUncheckedCopies() =
+        runBlocking {
+            withFixture { fixture ->
+                val favorites = fixture.database.favorites
+                val unread = item("A", "same").copy(hasNewUpdate = true)
+                val gone = unread.copy(folderName = "B", lastCheckTime = Long.MAX_VALUE)
+                val recent = item("C", "same").copy(lastCheckTime = 100)
+                listOf(
+                    unread,
+                    gone,
+                    recent,
+                    unread.copy(folderName = "D"),
+                    unread.copy(sourceKey = "other"),
+                    gone.copy(comicId = "unavailable"),
+                ).forEach(favorites::add)
+
+                val rows = favorites.allItemsNow()
+                val scopes =
+                    listOf(
+                        FollowUpdateScope(),
+                        FollowUpdateScope(folderNames = setOf("B", "C")),
+                        FollowUpdateScope(folderNames = setOf("D", "A")),
+                        FollowUpdateScope(allFolders = true),
+                        FollowUpdateScope(folderNames = (1..999).map { "folder-$it" }.toSet() + "A"),
+                    )
+                for (scope in scopes) {
+                    val settings = AppSettings().withFollowUpdateScope(scope, 24)
+                    val expected = scope.select(rows)
+                    val count = expected.count { it.hasNewUpdate && !it.isUnavailableForFollowUpdates }.toLong()
+                    assertEquals(expected, favorites.followedItemsNow(settings))
+                    assertEquals(expected, favorites.followedItems(settings).first())
+                    assertEquals(count, favorites.followedUpdateCountNow(settings))
+                    assertEquals(count, favorites.followedUpdateCount(settings).first())
+                    assertEquals(
+                        expected.filter { it.isDueForFollowUpdates(200, 24) }.map { it.sourceKey }.toSet(),
+                        favorites.dueSources(scope, 200, 24),
+                    )
+                }
+            }
+        }
+
+    @Test
     fun intervalBoundaryAndClockCorrectionAreSafe() {
         val hour = 60L * 60 * 1_000
         val now = 500 * hour

@@ -96,13 +96,12 @@ class FollowUpdatesService(
         withContext(Dispatchers.Default) {
             operationMutex.withLock {
                 val settings = settingsStore.settings.value
-                if (!settings.followUpdateScope().isEnabled) {
+                val scope = settings.followUpdateScope()
+                if (!scope.isEnabled) {
                     return@withLock AppResult.Failure("Select folders to follow updates first")
                 }
                 val item =
-                    favorites
-                        .followedItemsNow(settings)
-                        .firstOrNull { favorite -> favorite.comicId == comicId && favorite.sourceKey == sourceKey }
+                    scope.select(favorites.copiesOf(comicId, sourceKey)).firstOrNull()
                         ?: return@withLock AppResult.Failure("The comic was not found in the followed folders")
                 checkItems(listOf(item), onProgress)
             }
@@ -335,11 +334,11 @@ class FollowUpdatesService(
     suspend fun hasDueItems(): Boolean =
         withContext(Dispatchers.Default) {
             val settings = settingsStore.settings.value
-            if (!settings.followUpdateScope().isEnabled) return@withContext false
+            val scope = settings.followUpdateScope()
+            if (!scope.isEnabled) return@withContext false
             val currentTime = now()
-            favorites.followedItemsNow(settings).any {
-                it.isDueForFollowUpdates(currentTime, settings.followUpdateIntervalHours()) &&
-                    !rateLimits.isBackingOff(it.sourceKey, currentTime)
+            favorites.dueSources(scope, currentTime, settings.followUpdateIntervalHours()).any {
+                !rateLimits.isBackingOff(it, currentTime)
             }
         }
 
@@ -419,7 +418,7 @@ private const val LAST_CHECK_KEY = "follow_updates_last_check"
 private const val RATE_LIMITED_MESSAGE = "The comic source is rate limited; checks resume after the backoff"
 private const val MAX_CHECK_ATTEMPTS = 3
 private const val CHECK_RETRY_DELAY_MILLIS = 2_000L
-private const val UNAVAILABLE_FOLLOW_UPDATE_CHECK_TIME = Long.MAX_VALUE
+internal const val UNAVAILABLE_FOLLOW_UPDATE_CHECK_TIME = Long.MAX_VALUE
 private val UNAVAILABLE_HTTP_STATUS_CODES = setOf(404, 410)
 private val UNAVAILABLE_HTTP_STATUS_PATTERNS =
     listOf(

@@ -1,6 +1,7 @@
 package com.lings.venera.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -13,7 +14,7 @@ val LocalVisualEffectsEnabled = staticCompositionLocalOf { false }
 
 val LocalVeneraOverlayBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
-val LocalVeneraPageBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+val LocalVeneraPageBackdrop = compositionLocalOf<LayerBackdrop?> { null }
 
 @Composable
 fun rememberVeneraBackdrop(

@@ -3,6 +3,10 @@ package com.lings.venera.ui
 import androidx.compose.runtime.withFrameNanos
 import com.lings.venera.AppContainer
 import com.lings.venera.core.AppResult
+import com.lings.venera.model.COLLECTION_SOURCE_KEY
+import com.lings.venera.model.Comic
+import com.lings.venera.model.ComicReference
+import com.lings.venera.model.newCollectionMember
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -92,7 +96,25 @@ private suspend fun TrainingTour.visitPages(
     open("LocalReader") { navigate(AppRoute.LocalReader(comic)) }
     delay(READER_SETTLE_MILLIS)
     repeat(3) { close() }
+
+    // A collection backed by the sample exercises the regular details and reader screens offline.
+    val member = newCollectionMember(ComicReference(comic.key, comic.title, ""))
+    val collection = container.collectionRepository.create("Training", listOf(member)).trainingValue()
+    val details = container.sourceService.loadDetails(COLLECTION_SOURCE_KEY, collection.id).trainingValue()
+    val chapter = checkNotNull(details.chapters?.all?.firstOrNull()) { "The sample collection has no chapters" }
+    open("Details") {
+        navigate(AppRoute.Details(Comic(details.comicId, details.sourceKey, details.title, details.cover)))
+    }
+    open("Reader") { navigate(AppRoute.Reader(details, chapter.id)) }
+    delay(READER_SETTLE_MILLIS)
+    repeat(2) { close() }
 }
+
+private fun <T> AppResult<T>.trainingValue(): T =
+    when (this) {
+        is AppResult.Success -> value
+        is AppResult.Failure -> throw IllegalStateException(message, throwable)
+    }
 
 private val tourRoutes =
     listOf(

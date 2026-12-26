@@ -59,10 +59,12 @@ private const val GLASS_MENU_EXIT_MILLIS = 650L
 @Composable
 private fun GlassMenuHost(
     show: Boolean,
+    onDismissFinished: () -> Unit = {},
     content: @Composable BoxScope.(visible: Boolean) -> Unit,
 ) {
     val mounted = remember { mutableStateOf(false) }
     var visible by remember { mutableStateOf(false) }
+    val currentOnDismissFinished by rememberUpdatedState(onDismissFinished)
     LaunchedEffect(show) {
         if (show) {
             mounted.value = true
@@ -70,6 +72,7 @@ private fun GlassMenuHost(
             visible = false
             awaitFrames(GLASS_MENU_EXIT_MILLIS)
             mounted.value = false
+            currentOnDismissFinished()
         }
     }
     if (!mounted.value) return
@@ -121,15 +124,8 @@ fun AppMenuPopup(
     val menuEntries = entries.filter { it.items.isNotEmpty() }
     val hapticFeedback = LocalHapticFeedback.current
     val currentOnDismiss by rememberUpdatedState(onDismiss)
-    val currentOnDismissFinished by rememberUpdatedState(onDismissFinished)
     LaunchedEffect(show, menuEntries.isEmpty()) {
         if (show && menuEntries.isEmpty()) currentOnDismiss()
-    }
-    LaunchedEffect(show) {
-        if (!show) {
-            awaitFrames(GLASS_MENU_EXIT_MILLIS)
-            currentOnDismissFinished()
-        }
     }
     var anchorBounds by remember { mutableStateOf(Rect.Zero) }
     Box(
@@ -139,7 +135,7 @@ fun AppMenuPopup(
             },
     )
     val backdrop = LocalVeneraOverlayBackdrop.current
-    GlassMenuHost(show = show && menuEntries.isNotEmpty()) { visible ->
+    GlassMenuHost(show = show && menuEntries.isNotEmpty(), onDismissFinished = onDismissFinished) { visible ->
         GlassPopup(
             show = visible,
             onDismissRequest = onDismiss,

@@ -41,8 +41,8 @@ jobs:
             echo "::error::Set the ANDROID_KEYSTORE_BASE64 and ANDROID_KEY_PROPERTIES secrets to sign the APK."
             exit 1
           fi
-          if gh release view "v$version" >/dev/null 2>&1; then
-            echo "::error::Release v$version already exists."
+          if [ "$GITHUB_REF" != refs/heads/release ] || [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release" --jq .object.sha)" != "$GITHUB_SHA" ]; then
+            echo "::error::Only the current release branch tip can be published."
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -96,29 +96,73 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       # Runs the packaged app once to record the JDK AOT cache shipped with it (see AotTrainingRun.kt).
       - name: Build the installer
-        run: ./gradlew.bat --console=plain :desktopApp:packageWindowsInstaller
+        run: ./gradlew.bat --console=plain --no-configuration-cache :desktopApp:packageWindowsInstaller -x :desktopApp:verifyReleaseBytecode
       - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: desktopApp/build/compose/binaries/main-release/inno/*-setup.exe
           if-no-files-found: error
 
+  macos:
+    needs: prepare
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: microsoft
+          java-version: "25"
+          architecture: aarch64
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build the Apple Silicon app and train its AOT cache
+        env:
+          # Let the separate ProGuard process use up to half the runner's memory.
+          JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50
+        run: |
+          ./gradlew --console=plain --no-configuration-cache --max-workers=2 \
+            "-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8" \
+            -Pkotlin.compiler.execution.strategy=in-process :desktopApp:createReleaseDistributable \
+            -x :desktopApp:verifyReleaseBytecode
+      - name: Package the Apple Silicon DMG
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: bash desktopApp/packaging/macos/build-dmg.sh "$VERSION"
+      - name: Show the crashing thread if the macOS JVM failed
+        if: failure()
+        shell: bash
+        run: |
+          # HotSpot reports also include environment and process data. Only log the stack.
+          for report in desktopApp/build/compose/binaries/main-release/app/Venera.app/hs_err_pid*.log; do
+            [[ -f "$report" ]] || continue
+            awk '/^Current thread / { show = 1 }
+                 show && /^(siginfo:|Registers:|Stack slot to memory mapping:|---------------)/ { exit }
+                 show { print; if (++lines == 60) exit }' "$report"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-arm64
+          path: dist/Venera-*-macos-arm64.dmg
+          if-no-files-found: error
+
   publish:
-    needs: [prepare, android, windows]
+    needs: [prepare, android, windows, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
-      - name: Create the release
+      - name: Publish all three installers, then retire older releases and runs
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          (cd dist && sha256sum *)
-          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "v$VERSION" --notes ""
+        run: node .github/scripts/publish-release.mjs

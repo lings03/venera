@@ -1,5 +1,5 @@
 package com.lings.venera.ui
 
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 
-val LocalNavigationPageVisible = staticCompositionLocalOf { true }
+val LocalNavigationPageVisible = compositionLocalOf { true }

@@ -505,6 +505,8 @@ class AppContainer(
                             updateCheckJob?.cancel()
                             updateCheckJob =
                                 scope.launch {
+                                    // The daily repository refresh starts HTTP and TLS even on a local-only home page.
+                                    delay(POST_STARTUP_MAINTENANCE_DELAY_MILLIS.milliseconds)
                                     runCatching { checkUpdatesIfDue() }.onFailure { throwable ->
                                         if (throwable is CancellationException) throw throwable
                                         AppLogger.warning("Startup", "Failed to check for updates", throwable)

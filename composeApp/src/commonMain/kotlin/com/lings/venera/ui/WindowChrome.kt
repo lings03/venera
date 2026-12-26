@@ -1,6 +1,7 @@
 package com.lings.venera.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -11,7 +12,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal const val VENERA_GLASS_PRIMARY_TINT_ALPHA = 0.04F
 private const val WINDOW_CHROME_SURFACE_TINT_ALPHA = 0.18F
 
-val LocalWindowBackdropEnabled = staticCompositionLocalOf { false }
+val LocalWindowBackdropEnabled = compositionLocalOf { false }
 
 val LocalWindowFrameActive = staticCompositionLocalOf { false }
 

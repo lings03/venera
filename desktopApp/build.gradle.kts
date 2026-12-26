@@ -76,6 +76,43 @@ val proguardServiceRules =
         }
     }
 
+// Ship the exact DLLs from the runtime dependencies. Otherwise each process extracts a new copy
+// into the user's temp directory before it can use the window, database and comic sources.
+val windowsNativeResources =
+    tasks.register("prepareWindowsNativeResources") {
+        val runtimeJars = files(configurations.named("desktopRuntimeClasspath"))
+        val output = layout.buildDirectory.dir("windowsNativeResources")
+        inputs.files(runtimeJars)
+        outputs.dir(output)
+        doLast {
+            val libraries =
+                mutableSetOf(
+                    "org/sqlite/native/Windows/x86_64/sqlitejdbc.dll",
+                    "com/sun/jna/win32-x86-64/jnidispatch.dll",
+                    "jni/windows_x64/quickjs.dll",
+                )
+            val target =
+                output
+                    .get()
+                    .dir("windows")
+                    .asFile
+                    .apply { mkdirs() }
+            for (jar in runtimeJars.files) {
+                if (libraries.isEmpty()) break
+                if (!jar.isFile || jar.extension != "jar") continue
+                ZipFile(jar).use { zip ->
+                    libraries.removeAll { path ->
+                        val entry = zip.getEntry(path) ?: return@removeAll false
+                        val file = target.resolve(path.substringAfterLast('/'))
+                        zip.getInputStream(entry).use { input -> file.outputStream().use { input.copyTo(it) } }
+                        true
+                    }
+                }
+            }
+            check(libraries.isEmpty()) { "Missing Windows native libraries: $libraries" }
+        }
+    }
+
 compose.desktop {
     application {
         mainClass = "com.lings.venera.desktop.MainKt"
@@ -108,6 +145,11 @@ compose.desktop {
         }
 
         nativeDistributions {
+            if (System.getProperty("os.name").startsWith("Windows") &&
+                System.getProperty("os.arch") in setOf("amd64", "x86_64")
+            ) {
+                appResourcesRootDir.set(layout.dir(windowsNativeResources.map { it.outputs.files.singleFile }))
+            }
             targetFormats(TargetFormat.Dmg)
             packageName = "Venera"
             packageVersion = veneraVersionName

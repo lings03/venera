@@ -99,6 +99,9 @@ import com.lings.venera.ui.components.PageScaffold
 import com.lings.venera.ui.navigation.LocalRootNavigationBottomPadding
 import com.lings.venera.ui.vector
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -137,11 +140,20 @@ fun FollowUpdatesPage(
             selectedFolders.size == 1 -> selectedFolders.single()
             else -> stringResource(Res.string.follow_scope_selected_count, selectedFolders.size)
         }
-    val itemsFlow =
+    val sortedItemsFlow =
         remember(followScope, container.database) {
-            container.database.favorites.followedItems(settings)
+            container.database.favorites
+                .followedItems(settings)
+                .map { items ->
+                    items
+                        .map { it to (it.lastUpdateTime.normalizedComicUpdateDate() ?: it.lastUpdateTime) }
+                        .sortedWith(
+                            compareByDescending<Pair<FavoriteItem, String?>> { it.second }
+                                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.first.title },
+                        ).map { it.first }
+                }.flowOn(Dispatchers.Default)
         }
-    val favoriteItems by itemsFlow.collectAsState(emptyList())
+    val sortedItems by sortedItemsFlow.collectAsState(emptyList())
     val taskState by container.followUpdatesTask.state.collectAsState()
     val checking = taskState.isActive
     // Returning to this page must not force a previously hidden progress dialog open again.
@@ -165,14 +177,6 @@ fun FollowUpdatesPage(
     LaunchedEffect(followScope) {
         gridState.scrollToItem(0)
     }
-    val sortedItems =
-        remember(favoriteItems) {
-            favoriteItems.sortedWith(
-                compareByDescending<FavoriteItem> { item ->
-                    item.lastUpdateTime.normalizedComicUpdateDate() ?: item.lastUpdateTime
-                }.thenBy(String.CASE_INSENSITIVE_ORDER) { item -> item.title },
-            )
-        }
     val updatedItems =
         remember(sortedItems) {
             sortedItems.filter { item -> item.hasNewUpdate && !item.isUnavailableForFollowUpdates }
@@ -392,9 +396,9 @@ fun FollowUpdatesPage(
             }
 
             else -> {
-                val allComics = sortedItems.map { item -> item.toComic() }
-                val updatedComics = updatedItems.map { item -> item.toComic() }
-                val updatedKeys = updatedComics.map { comic -> comic.key }.toSet()
+                val allComics = remember(sortedItems) { sortedItems.map { it.toComic() } }
+                val updatedComics = remember(updatedItems) { updatedItems.map { it.toComic() } }
+                val updatedKeys = remember(updatedComics) { updatedComics.mapTo(mutableSetOf()) { it.key } }
                 ComicGrid(
                     comics = allComics,
                     onComicClick = openComic,

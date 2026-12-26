@@ -61,6 +61,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1357,14 +1358,6 @@ fun ComicCard(
 ) {
     var showActions by remember(comic.id, comic.sourceKey) { mutableStateOf(false) }
     var actionsMounted by remember(comic.id, comic.sourceKey) { mutableStateOf(false) }
-    LaunchedEffect(showActions) {
-        if (showActions) {
-            actionsMounted = true
-        } else {
-            awaitFrames(COMIC_ACTIONS_EXIT_MILLIS)
-            actionsMounted = false
-        }
-    }
     val actionScope = rememberCoroutineScope()
     val resolvedScale = scale.coerceIn(0.5, 1.5)
     val detailedCoverWidth = comicDetailedCoverWidth(resolvedScale).dp
@@ -1435,6 +1428,14 @@ fun ComicCard(
             }
         }
         if (showActions || actionsMounted) {
+            LaunchedEffect(showActions) {
+                if (showActions) {
+                    actionsMounted = true
+                } else {
+                    awaitFrames(COMIC_ACTIONS_EXIT_MILLIS)
+                    actionsMounted = false
+                }
+            }
             ComicActionsMenu(
                 comic = comic,
                 show = showActions,
@@ -1583,22 +1584,18 @@ private fun ComicActionsMenu(
     val container = LocalAppContainer.current
     val folders by container.database.favorites.folders
         .collectAsState(emptyList())
-    val readLaterItems by container.database.readLater.items
-        .collectAsState(emptyList())
+    val isReadLater by key(container.database, comic.key) {
+        remember { container.database.readLater.observeContains(comic.id, comic.sourceKey) }
+            .collectAsState(false)
+    }
+    val containingFolders by key(container.database, comic.key) {
+        remember { container.database.favorites.observeFoldersContaining(comic.id, comic.sourceKey) }
+            .collectAsState(emptySet())
+    }
     val settings by container.settingsStore.settings.collectAsState()
     val defaultFolderName = stringResource(Res.string.default)
     var page by remember(comic.id, comic.sourceKey) { mutableStateOf(ComicActionPage.Actions) }
     var blockedWords by remember(comic.id, comic.sourceKey) { mutableStateOf<Set<String>>(emptySet()) }
-    val containingFolders =
-        remember(folders, comic.id, comic.sourceKey) {
-            container.database.favorites
-                .foldersContaining(comic.id, comic.sourceKey)
-                .toSet()
-        }
-    val isReadLater =
-        remember(readLaterItems, comic.id, comic.sourceKey) {
-            readLaterItems.any { item -> item.comicId == comic.id && item.sourceKey == comic.sourceKey }
-        }
 
     fun dismissAnd(action: () -> Unit) {
         onDismiss()

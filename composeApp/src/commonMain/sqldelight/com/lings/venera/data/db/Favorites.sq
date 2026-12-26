@@ -90,6 +90,31 @@ SELECT *
 FROM favorite_item
 ORDER BY folder_name ASC, display_order ASC;
 
+selectFavoriteItemsInFolders:
+SELECT *
+FROM favorite_item
+WHERE folder_name IN ?
+ORDER BY folder_name ASC, display_order ASC;
+
+selectFavoriteCopies:
+SELECT *
+FROM favorite_item
+WHERE comic_id = ? AND source_key = ?
+ORDER BY folder_name ASC;
+
+-- An unchecked copy is due immediately. The unavailable marker sorts after every valid time.
+selectFollowCheckTimes:
+SELECT source_key, MIN(COALESCE(last_check_time, 0)) AS oldest_check
+FROM favorite_item
+WHERE :allFolders = 1 OR folder_name IN :folders
+GROUP BY comic_id, source_key;
+
+selectFavoriteOrder:
+SELECT comic_id, source_key, display_order
+FROM favorite_item
+WHERE folder_name = ?
+ORDER BY display_order ASC;
+
 countDistinctFavoriteItems:
 SELECT COUNT(*)
 FROM (
@@ -102,6 +127,21 @@ countFavoriteItemsWithUpdates:
 SELECT COUNT(*)
 FROM favorite_item
 WHERE folder_name = ? AND has_new_update != 0;
+
+countFollowedUpdates:
+SELECT COUNT(*) FROM (
+    SELECT DISTINCT comic_id, source_key
+    FROM favorite_item
+    WHERE has_new_update != 0 AND last_check_time IS NOT :unavailable
+);
+
+countFollowedUpdatesInFolders:
+SELECT COUNT(*) FROM (
+    SELECT DISTINCT comic_id, source_key
+    FROM favorite_item
+    WHERE has_new_update != 0 AND last_check_time IS NOT :unavailable
+      AND folder_name IN :folders
+);
 
 selectFavoriteItemKeys:
 SELECT DISTINCT comic_id, source_key
@@ -118,11 +158,6 @@ WHERE folder_name = ?
       OR IFNULL(translated_tags, '') LIKE '%' || ? || '%'
   )
 ORDER BY display_order ASC;
-
-selectFavoriteItem:
-SELECT *
-FROM favorite_item
-WHERE folder_name = ? AND comic_id = ? AND source_key = ?;
 
 selectFoldersContainingComic:
 SELECT folder_name

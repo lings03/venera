@@ -1,12 +1,17 @@
 package com.lings.venera.data
 
+import app.cash.sqldelight.Query
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
+import app.cash.sqldelight.coroutines.mapToOneOrNull
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import com.lings.venera.core.AppJson
 import com.lings.venera.core.AppLogger
+import com.lings.venera.core.array
+import com.lings.venera.core.int
+import com.lings.venera.core.string
 import com.lings.venera.data.db.Cache_entry
 import com.lings.venera.data.db.Comic_source
 import com.lings.venera.data.db.Download_task
@@ -17,6 +22,8 @@ import com.lings.venera.data.db.Local_comic
 import com.lings.venera.data.db.Read_later
 import com.lings.venera.data.db.SelectFavoriteFolders
 import com.lings.venera.data.db.VeneraDatabase
+import com.lings.venera.model.ComicDetails
+import com.lings.venera.model.ComicKey
 import com.lings.venera.model.DownloadState
 import com.lings.venera.model.DownloadTask
 import com.lings.venera.model.FavoriteFolder
@@ -30,6 +37,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -45,7 +53,7 @@ class AppDatabase(
 ) : AutoCloseable {
     val database = VeneraDatabase(driver)
     val history = HistoryRepository(database)
-    val favorites = FavoritesRepository(database)
+    val favorites = FavoritesRepository(database, driver)
     val localComics = LocalComicsRepository(database)
     val readLater = ReadLaterRepository(database)
     val imageFavorites = ImageFavoritesRepository(database)
@@ -81,6 +89,12 @@ class AppDatabase(
             execute(
                 null,
                 "CREATE INDEX IF NOT EXISTS favorite_item_comic_source ON favorite_item(comic_id, source_key)",
+                0,
+            )
+            execute(
+                null,
+                "CREATE INDEX IF NOT EXISTS favorite_item_unread " +
+                    "ON favorite_item(comic_id, source_key, folder_name, last_check_time) WHERE has_new_update != 0",
                 0,
             )
         }
@@ -129,11 +143,16 @@ class AppDatabase(
      */
     internal fun <T> withWriteLock(block: () -> T): T =
         database.transactionWithResult {
-            // Deferred JDBC transactions take the write lock only on their first write. A write
-            // statement that matches no row acquires it without dirtying a page.
-            sqlDriver.execute(null, "DELETE FROM cache_entry WHERE 0", 0).value
+            sqlDriver.acquireWriteLock()
             rollback(block())
         }
+}
+
+// SQLDelight starts deferred transactions on desktop. Reserve the writer before the first
+// SELECT so a concurrent WAL commit cannot invalidate the snapshot (SQLITE_BUSY_SNAPSHOT).
+// This affects no rows and bypasses query notifications. Call only inside a transaction.
+private fun SqlDriver.acquireWriteLock() {
+    execute(null, "DELETE FROM cache_entry WHERE 0", 0).value
 }
 
 internal fun isVacuumIntoSupported(sqliteVersion: String): Boolean {
@@ -211,6 +230,21 @@ class HistoryRepository(
             .executeAsOneOrNull()
             ?.toModel()
 
+    fun observe(comicId: String, sourceKey: String): Flow<HistoryItem?> =
+        database.historyQueries
+            .selectHistory(comicId, sourceKey)
+            .asFlow()
+            .mapToOneOrNull(Dispatchers.Default)
+            .map { it?.toModel() }
+            .flowOn(Dispatchers.Default)
+
+    fun refreshMetadata(key: ComicKey, details: ComicDetails) {
+        val queries = database.historyQueries
+        val old = queries.selectHistoryMetadata(key.id, key.sourceKey).executeAsOneOrNull() ?: return
+        if (old.title == details.title && old.subtitle == details.subtitle && old.cover == details.cover) return
+        queries.updateHistoryMetadata(details.title, details.subtitle, details.cover, key.id, key.sourceKey)
+    }
+
     fun allNow(): List<HistoryItem> =
         database.historyQueries
             .selectHistories(Long.MAX_VALUE, 0)
@@ -250,6 +284,10 @@ class HistoryRepository(
         database.historyQueries.deleteHistoriesBefore(timestamp)
     }
 
+    fun clearUnfavorited() {
+        database.historyQueries.deleteUnfavoritedHistories()
+    }
+
     fun clear() {
         database.historyQueries.clearHistories()
     }
@@ -257,6 +295,7 @@ class HistoryRepository(
 
 class FavoritesRepository(
     private val database: VeneraDatabase,
+    private val driver: SqlDriver,
 ) {
     val folders: Flow<List<FavoriteFolder>> =
         database.favoritesQueries
@@ -267,12 +306,47 @@ class FavoritesRepository(
             .flowOn(Dispatchers.Default)
 
     val allItems: Flow<List<FavoriteItem>> =
-        database.favoritesQueries
-            .selectAllFavoriteItems()
-            .asFlow()
+        database.favoritesQueries.selectAllFavoriteItems().asItemsFlow()
+
+    private fun Query<Favorite_item>.asItemsFlow(): Flow<List<FavoriteItem>> =
+        asFlow()
             .mapToList(Dispatchers.Default)
             .map { rows -> rows.map(Favorite_item::toModel) }
             .flowOn(Dispatchers.Default)
+
+    internal fun itemsInFolders(folders: Set<String>): Flow<List<FavoriteItem>> =
+        database.favoritesQueries.selectFavoriteItemsInFolders(folders).asItemsFlow()
+
+    internal fun itemsInFoldersNow(folders: Set<String>): List<FavoriteItem> =
+        database.favoritesQueries
+            .selectFavoriteItemsInFolders(folders)
+            .executeAsList()
+            .map(Favorite_item::toModel)
+
+    internal fun followedUpdateCountQuery(scope: FollowUpdateScope): Query<Long> =
+        if (scope.allFolders) {
+            database.favoritesQueries.countFollowedUpdates(UNAVAILABLE_FOLLOW_UPDATE_CHECK_TIME)
+        } else {
+            database.favoritesQueries.countFollowedUpdatesInFolders(
+                UNAVAILABLE_FOLLOW_UPDATE_CHECK_TIME,
+                scope.folderNames,
+            )
+        }
+
+    internal fun dueSources(scope: FollowUpdateScope, now: Long, intervalHours: Int): Set<String> {
+        if (scope.needsInMemoryFilter) {
+            return scope.select(allItemsNow()).mapNotNullTo(mutableSetOf()) {
+                if (it.isDueForFollowUpdates(now, intervalHours)) it.sourceKey else null
+            }
+        }
+        val folders = if (scope.allFolders) emptySet() else scope.folderNames
+        return database.favoritesQueries
+            .selectFollowCheckTimes(scope.allFolders.toLong(), folders)
+            .executeAsList()
+            .mapNotNullTo(mutableSetOf()) {
+                if (isFollowCheckDue(it.oldest_check, now, intervalHours)) it.source_key else null
+            }
+    }
 
     val distinctItemCount: Flow<Long> =
         database.favoritesQueries
@@ -304,11 +378,7 @@ class FavoritesRepository(
             } else {
                 database.favoritesQueries.selectFavoriteItems(folder)
             }
-        return query
-            .asFlow()
-            .mapToList(Dispatchers.Default)
-            .map { rows -> rows.map(Favorite_item::toModel) }
-            .flowOn(Dispatchers.Default)
+        return query.asItemsFlow()
     }
 
     fun search(folder: String, keyword: String): List<FavoriteItem> =
@@ -338,6 +408,19 @@ class FavoritesRepository(
     fun foldersContaining(comicId: String, sourceKey: String): List<String> =
         database.favoritesQueries.selectFoldersContainingComic(comicId, sourceKey).executeAsList()
 
+    fun observeFoldersContaining(comicId: String, sourceKey: String): Flow<Set<String>> =
+        database.favoritesQueries
+            .selectFoldersContainingComic(comicId, sourceKey)
+            .asFlow()
+            .mapToList(Dispatchers.Default)
+            .map { it.toSet() }
+
+    internal fun copiesOf(comicId: String, sourceKey: String): List<FavoriteItem> =
+        database.favoritesQueries
+            .selectFavoriteCopies(comicId, sourceKey)
+            .executeAsList()
+            .map(Favorite_item::toModel)
+
     /** Updates only copies still present after an asynchronous check; never recreates removed favorites. */
     fun updateExistingCopies(
         comicId: String,
@@ -345,13 +428,8 @@ class FavoritesRepository(
         transform: (FavoriteItem) -> FavoriteItem,
     ): List<FavoriteItem> =
         database.transactionWithResult {
-            foldersContaining(comicId, sourceKey)
-                .mapNotNull { folder ->
-                    database.favoritesQueries
-                        .selectFavoriteItem(folder, comicId, sourceKey)
-                        .executeAsOneOrNull()
-                        ?.toModel()
-                }.map { item -> transform(item).also(::add) }
+            driver.acquireWriteLock()
+            copiesOf(comicId, sourceKey).map { item -> transform(item).also(::add) }
         }
 
     fun createFolder(
@@ -369,6 +447,7 @@ class FavoritesRepository(
         require(newName.isNotBlank()) { "Folder name cannot be blank" }
         if (oldName == newName) return
         database.transaction {
+            driver.acquireWriteLock()
             val folder =
                 requireNotNull(database.favoritesQueries.selectFavoriteFolder(oldName).executeAsOneOrNull()) {
                     "Favorite folder does not exist"
@@ -437,21 +516,21 @@ class FavoritesRepository(
         position: String,
     ) {
         database.transaction {
+            driver.acquireWriteLock()
             add(item)
-            val current = allNow(item.folderName)
-            val selected =
-                current.filter { value ->
-                    value.comicId == item.comicId && value.sourceKey == item.sourceKey
-                }
-            val remaining = current - selected.toSet()
-            val ordered = if (position == "start") selected + remaining else remaining + selected
-            ordered.forEachIndexed { index, value ->
-                database.favoritesQueries.updateFavoriteOrder(
-                    display_order = index.toLong(),
-                    folder_name = item.folderName,
-                    comic_id = value.comicId,
-                    source_key = value.sourceKey,
-                )
+            moveToEdge(item.folderName, item.comicId, item.sourceKey, position == "start")
+        }
+    }
+
+    // Keep the dense order used by the all-folders view, including after deletions or imports.
+    private fun moveToEdge(folder: String, comicId: String, sourceKey: String, atStart: Boolean) {
+        val rows = database.favoritesQueries.selectFavoriteOrder(folder).executeAsList()
+        val target = if (atStart) 0L else rows.lastIndex.toLong()
+        var next = if (atStart) 1L else 0L
+        for (row in rows) {
+            val order = if (row.comic_id == comicId && row.source_key == sourceKey) target else next++
+            if (order != row.display_order) {
+                database.favoritesQueries.updateFavoriteOrder(order, folder, row.comic_id, row.source_key)
             }
         }
     }
@@ -467,26 +546,14 @@ class FavoritesRepository(
     ) {
         database.transaction {
             database.favoritesQueries.markFavoriteRead(comicId, sourceKey)
-            if (moveTo !in setOf("start", "end")) return@transaction
+            if (moveTo != "start" && moveTo != "end") return@transaction
             database.favoritesQueries.touchFavoriteRead(
                 created_at = Clock.System.now().toEpochMilliseconds(),
                 comic_id = comicId,
                 source_key = sourceKey,
             )
             foldersContaining(comicId, sourceKey).forEach { folder ->
-                val current = allNow(folder)
-                val selected = current.filter { item -> item.comicId == comicId && item.sourceKey == sourceKey }
-                if (selected.isEmpty()) return@forEach
-                val remaining = current - selected.toSet()
-                val ordered = if (moveTo == "start") selected + remaining else remaining + selected
-                ordered.forEachIndexed { index, item ->
-                    database.favoritesQueries.updateFavoriteOrder(
-                        display_order = index.toLong(),
-                        folder_name = folder,
-                        comic_id = item.comicId,
-                        source_key = item.sourceKey,
-                    )
-                }
+                moveToEdge(folder, comicId, sourceKey, moveTo == "start")
             }
         }
     }
@@ -622,6 +689,13 @@ class ReadLaterRepository(
     fun contains(comicId: String, sourceKey: String): Boolean =
         database.readLaterQueries.selectReadLaterItem(comicId, sourceKey).executeAsOneOrNull() != null
 
+    fun observeContains(comicId: String, sourceKey: String): Flow<Boolean> =
+        database.readLaterQueries
+            .selectReadLaterItem(comicId, sourceKey)
+            .asFlow()
+            .mapToOneOrNull(Dispatchers.Default)
+            .map { it != null }
+
     fun allNow(): List<ReadLaterItem> =
         database.readLaterQueries
             .selectReadLaterItems()
@@ -696,6 +770,27 @@ class ImageFavoritesRepository(
             .selectImageFavorite(comicId, sourceKey)
             .executeAsOneOrNull()
             ?.toModel()
+
+    /** One-based page numbers, including automatically collected covers. */
+    fun observeChapterPages(key: ComicKey, chapterId: String): Flow<Set<Int>> =
+        database.imageFavoritesQueries
+            .selectImageFavorite(key.id, key.sourceKey)
+            .asFlow()
+            .mapToOneOrNull(Dispatchers.Default)
+            .map { it?.chapters_json }
+            .distinctUntilChanged()
+            .map { json ->
+                if (json == null) return@map emptySet<Int>()
+                buildSet {
+                    for (entry in decodeJsonArray(json)) {
+                        val chapter = entry as? JsonObject ?: continue
+                        if (chapter.string("eid").orEmpty() != chapterId) continue
+                        for (page in chapter.array("imageFavorites").orEmpty()) {
+                            add((page as? JsonObject)?.int("page") ?: continue)
+                        }
+                    }
+                }
+            }.flowOn(Dispatchers.Default)
 
     fun allNow(): List<ImageFavorite> =
         database.imageFavoritesQueries

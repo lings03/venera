@@ -45,8 +45,27 @@ class TopAppBarRenderingTest {
     fun emptyCompactPageDoesNotShowButtonSurfacesByDefault() =
         renderHeader { header ->
             val pixels = header.pixels("empty-top")
-            // Compare within the header row: the glass band may tint the header slightly versus the page.
             assertTrue(distance(pixels.getRGB(364, 40), pixels.getRGB(200, 40)) < 2)
+        }
+
+    @Test
+    fun compactHeaderGradientOnlyAppearsAfterScrolling() =
+        renderHeader { header ->
+            header.showContent = true
+            header.topBarColor = Color.White
+            header.frames()
+            val top = header.pixels("gradient-top")
+            // Sample outside the title and buttons, with a contrasting page behind the band.
+            val page = top.getRGB(32, 160)
+            assertTrue(distance(top.getRGB(32, 16), page) < 2, "The band must be transparent at the top")
+            header.listState.scrollToItem(0, 16)
+            header.frames()
+            val scrolled = header.pixels("gradient-scrolled")
+            assertTrue(brightness(scrolled.getRGB(32, 16)) > brightness(page) + 10)
+            header.listState.scrollToItem(0)
+            header.frames()
+            val returned = header.pixels("gradient-returned")
+            assertTrue(distance(returned.getRGB(32, 16), page) < 2, "The band must fade out on return")
         }
 
     @Test
@@ -138,6 +157,7 @@ private class HeaderScene {
     var pattern by mutableStateOf<Color?>(null)
     private var time = 0L
     private val background = Color(0xFFE8E8E8)
+    var topBarColor by mutableStateOf(background)
     val scene =
         ImageComposeScene(400, 700, Density(1f), coroutineContext = Dispatchers.Swing) {
             MiuixTheme(controller = ThemeController(colorSchemeMode = ColorSchemeMode.Light)) {
@@ -146,6 +166,7 @@ private class HeaderScene {
                         title = "Header",
                         onBack = {},
                         containerColor = background,
+                        topBarColor = topBarColor,
                         navigation = null,
                         isContentScrolled = forceScrolled ?: if (showContent) listState.canScrollBackward else null,
                         actions = {

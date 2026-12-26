@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.swing.JComponent
 import javax.swing.SwingUtilities
 import javax.swing.Timer
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color as ComposeColor
 
@@ -329,8 +330,18 @@ private class WindowsDesktopBackdrop : NativeDesktopBackdrop {
     }
 }
 
+// Resolve the JNA proxies while the JVM creates the window. All HWND calls stay on the EDT.
+internal fun prepareWindowsBackdrop() {
+    thread(name = "Venera-WindowsBackdrop", isDaemon = true) {
+        runCatching {
+            WindowsDwm.api
+            WindowsComposition.api
+        }.onFailure { AppLogger.warning("Window", "Could not preload the Windows backdrop", it) }
+    }
+}
+
 private object WindowsDwm {
-    private val api: WindowsDwmApi by lazy {
+    val api: WindowsDwmApi by lazy {
         Native.load("dwmapi", WindowsDwmApi::class.java, W32APIOptions.DEFAULT_OPTIONS)
     }
 
@@ -384,7 +395,7 @@ private object WindowsComposition {
     private const val ACCENT_ENABLE_ACRYLICBLURBEHIND = 4
     private const val ACCENT_DRAW_ALL_BORDERS = 2
 
-    private val api: WindowsCompositionApi? by lazy {
+    val api: WindowsCompositionApi? by lazy {
         runCatching {
             Native.load("user32", WindowsCompositionApi::class.java, W32APIOptions.DEFAULT_OPTIONS)
         }.getOrNull()
@@ -552,9 +563,6 @@ private class MacDesktopBackdrop : NativeDesktopBackdrop {
     @Volatile
     private var generation = 0L
 
-    @Volatile
-    private var visualEffectView: Pointer? = null
-
     override fun install(
         window: ComposeWindow,
         onResult: (Boolean) -> Unit,
@@ -565,13 +573,6 @@ private class MacDesktopBackdrop : NativeDesktopBackdrop {
             MacMainQueue.dispatch {
                 if (generation != installGeneration) return@dispatch
                 val result = runCatching { MacObjectiveC.installVisualEffect(windowPointer) }
-                result.onSuccess { effectView ->
-                    if (generation == installGeneration) {
-                        visualEffectView = effectView
-                    } else {
-                        MacObjectiveC.removeVisualEffect(effectView)
-                    }
-                }
                 EventQueue.invokeLater {
                     if (generation != installGeneration) return@invokeLater
                     result.exceptionOrNull()?.let { throwable ->
@@ -592,19 +593,9 @@ private class MacDesktopBackdrop : NativeDesktopBackdrop {
     ) = Unit
 
     override fun detach() {
+        // The effect belongs to the window's content view for its entire lifetime. A queued
+        // removeFromSuperview here could run after AppKit has already released that view.
         generation++
-        val effectView = visualEffectView ?: return
-        visualEffectView = null
-        runCatching {
-            MacMainQueue.dispatch {
-                runCatching { MacObjectiveC.removeVisualEffect(effectView) }
-                    .onFailure { throwable ->
-                        AppLogger.warning("Window", "Could not clear macOS Vibrancy", throwable)
-                    }
-            }
-        }.onFailure { throwable ->
-            AppLogger.warning("Window", "Could not schedule macOS Vibrancy cleanup", throwable)
-        }
     }
 }
 
@@ -615,7 +606,7 @@ private object MacObjectiveC {
     private val messageSendFunction: Function by lazy { library.getFunction("objc_msgSend") }
     private val selectors = ConcurrentHashMap<String, Pointer>()
 
-    fun installVisualEffect(window: Pointer): Pointer {
+    fun installVisualEffect(window: Pointer) {
         val contentView = sendPointer(window, "contentView").requirePointer("NSWindow.contentView")
         val effectClass = objectiveCClass("NSVisualEffectView")
         val allocated = sendPointer(effectClass, "alloc").requirePointer("NSVisualEffectView.alloc")
@@ -642,17 +633,13 @@ private object MacObjectiveC {
             )
             addedToWindow = true
             pinToEdges(effectView, contentView)
-            sendVoid(effectView, "release")
-            return effectView
         } catch (throwable: Throwable) {
             if (addedToWindow) sendVoid(effectView, "removeFromSuperview")
-            sendVoid(effectView, "release")
             throw throwable
+        } finally {
+            // Balance alloc/init. A successful addSubview retains the view.
+            sendVoid(effectView, "release")
         }
-    }
-
-    fun removeVisualEffect(effectView: Pointer) {
-        sendVoid(effectView, "removeFromSuperview")
     }
 
     private fun pinToEdges(

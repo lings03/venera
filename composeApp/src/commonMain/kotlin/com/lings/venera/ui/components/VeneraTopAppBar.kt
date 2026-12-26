@@ -1,20 +1,15 @@
 package com.lings.venera.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
@@ -29,9 +24,7 @@ import com.lings.venera.ui.vector
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButtonDefaults
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.TopAppBarState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
@@ -66,77 +59,54 @@ fun VeneraTopAppBar(
     actions: @Composable RowScope.() -> Unit = {},
     bottomContent: @Composable () -> Unit = {},
 ) {
-    BoxWithConstraints(modifier = modifier) {
-        val density = LocalDensity.current
-        val textStyles = MiuixTheme.textStyles
-        val contentScrolled = isContentScrolled ?: (scrollBehavior?.state?.contentOffset?.let { it < 0f } ?: false)
-        // Without a behavior the bar stays collapsed: the large title is only for scrolling pages.
-        val compactState =
-            remember(maxWidth, density.density, density.fontScale, title, subtitle, textStyles) {
-                TopAppBarState(
-                    initialHeightOffsetLimit = -Float.MAX_VALUE,
-                    initialHeightOffset = -Float.MAX_VALUE,
-                    initialContentOffset = if (contentScrolled) -Float.MAX_VALUE else 0f,
-                )
-            }
-        val compactScrollBehavior = MiuixScrollBehavior(state = compactState, canScroll = { false })
-        SideEffect {
-            compactState.contentOffset =
-                if (contentScrolled) -with(density) { GlassTopAppBarDefaults.RampDistance.toPx() } else 0f
-        }
-        GlassTopAppBar(
-            title = title,
-            isContentScrolled = contentScrolled,
-            contentModifier =
-                if (scrollBehavior == null) {
-                    Modifier.onSizeChanged { compactState.heightOffset = compactState.heightOffsetLimit }
-                } else {
-                    Modifier
-                },
-            backdrop = backdrop,
-            subtitle = subtitle,
-            scrollBehavior = scrollBehavior ?: compactScrollBehavior,
-            bandBrush = GlassTopAppBarDefaults.bandBrush(color),
-            titleAlpha = titleAlpha,
-            navigationIcon = {
-                navigation?.let {
-                    GlassIconButton(
-                        onClick = onNavigationClick,
-                        modifier = Modifier.semantics { role = Role.Button },
-                    ) {
-                        Icon(
-                            imageVector =
-                                if (it ==
-                                    TopBarNavigation.Back
-                                ) {
-                                    MiuixIcons.Symbol.Back.vector
-                                } else {
-                                    MiuixIcons.Symbol.Close1.vector
-                                },
-                            contentDescription =
-                                stringResource(if (it == TopBarNavigation.Back) Res.string.back else Res.string.cancel),
-                        )
-                    }
-                }
-            },
-            actions = {
-                CompositionLocalProvider(LocalVeneraActionBar provides true) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        content = actions,
+    val contentScrolled = isContentScrolled ?: (scrollBehavior?.state?.contentOffset?.let { it < 0f } ?: false)
+    GlassTopAppBar(
+        title = title,
+        modifier = modifier,
+        // Use compact mode so its gradient follows list scrolling instead of the title's collapse fraction.
+        expandable = scrollBehavior != null,
+        isContentScrolled = contentScrolled,
+        backdrop = backdrop,
+        subtitle = subtitle,
+        scrollBehavior = scrollBehavior,
+        bandBrush = GlassTopAppBarDefaults.bandBrush(color),
+        titleAlpha = titleAlpha,
+        navigationIcon = {
+            navigation?.let {
+                GlassIconButton(
+                    onClick = onNavigationClick,
+                    modifier = Modifier.semantics { role = Role.Button },
+                ) {
+                    Icon(
+                        imageVector =
+                            if (it == TopBarNavigation.Back) {
+                                MiuixIcons.Symbol.Back.vector
+                            } else {
+                                MiuixIcons.Symbol.Close1.vector
+                            },
+                        contentDescription =
+                            stringResource(if (it == TopBarNavigation.Back) Res.string.back else Res.string.cancel),
                     )
                 }
-            },
-            bottomContent = {
-                CompositionLocalProvider(
-                    LocalVeneraPageBackdrop provides backdrop,
-                    LocalAppTabSurfaceAlpha provides if (contentScrolled) 1f else 0f,
-                    content = bottomContent,
+            }
+        },
+        actions = {
+            CompositionLocalProvider(LocalVeneraActionBar provides true) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = actions,
                 )
-            },
-        )
-    }
+            }
+        },
+        bottomContent = {
+            CompositionLocalProvider(
+                LocalVeneraPageBackdrop provides backdrop,
+                LocalAppTabSurfaceAlpha provides if (contentScrolled) 1f else 0f,
+                content = bottomContent,
+            )
+        },
+    )
 }
 
 /** A glass button inside a top bar; elsewhere the quiet MIUIX icon button, because glass marks floating chrome only. */

@@ -1,5 +1,7 @@
 package com.lings.venera.data
 
+import app.cash.sqldelight.Query
+import app.cash.sqldelight.coroutines.asFlow
 import com.lings.venera.core.AppJson
 import com.lings.venera.core.AppLogger
 import com.lings.venera.core.AppResult
@@ -30,6 +32,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -98,6 +101,9 @@ const val WEB_DAV_AUTO_SYNC_KEY = "webdavAutoSync"
 // Implicit (never synced) record of the revision this device last uploaded or applied.
 private const val WEB_DAV_SYNC_STATE_KEY = "webdavSyncState"
 
+// SQLDelight notifies the query when any of its tables change. Only the upload needs the rows.
+private fun <T : Any> Query<T>.changes(): Flow<Unit> = asFlow().drop(1).map { }
+
 @OptIn(FlowPreview::class)
 class DataSyncService(
     private val fileSystem: FileSystem,
@@ -147,21 +153,14 @@ class DataSyncService(
 
     private fun startObserver() {
         if (!started || observerJob != null) return
+        val queries = database.database
         observerJob =
             scope.launch {
                 merge(
-                    database.history.items
-                        .drop(1)
-                        .map { },
-                    database.favorites.folders
-                        .drop(1)
-                        .map { },
-                    database.readLater.items
-                        .drop(1)
-                        .map { },
-                    database.imageFavorites.items
-                        .drop(1)
-                        .map { },
+                    queries.historyQueries.countHistories().changes(),
+                    queries.favoritesQueries.selectFavoriteFolders().changes(),
+                    queries.readLaterQueries.countReadLaterItems().changes(),
+                    queries.imageFavoritesQueries.countImageFavorites().changes(),
                     database.sources.changes
                         .drop(1)
                         .map { },

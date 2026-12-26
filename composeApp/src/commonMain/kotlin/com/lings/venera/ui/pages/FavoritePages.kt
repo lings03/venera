@@ -225,11 +225,6 @@ fun FavoriteFolderPage(
     val storedItems by itemFlow.collectAsState(emptyList())
     val folders by container.database.favorites.folders
         .collectAsState(emptyList())
-    val historyFlow =
-        remember(folderName) {
-            container.database.history.forFavorites(folderName.takeUnless { isAllFolder })
-        }
-    val histories by historyFlow.collectAsState(emptyList())
     val settings by container.settingsStore.settings.collectAsState()
     val implicitData by container.implicitDataStore.data.collectAsState()
     val sources by container.sourceService.sources.collectAsState()
@@ -247,7 +242,7 @@ fun FavoriteFolderPage(
     val baseItems =
         remember(storedItems, isAllFolder) {
             if (isAllFolder) {
-                storedItems.distinctBy { item -> item.comicId to item.sourceKey }
+                storedItems.distinctBy { item -> item.key }
             } else {
                 storedItems
             }
@@ -306,9 +301,23 @@ fun FavoriteFolderPage(
                     .normalizedFavoriteSyncPageLimit(),
             )
         }
-    val historyByKey =
-        remember(histories) {
-            histories.associateBy { item -> item.comicId to item.sourceKey }
+    val completedKeys: Set<ComicKey> =
+        if (readFilter == "All") {
+            emptySet()
+        } else {
+            val historyFlow =
+                remember(container.database, folderName) {
+                    container.database.history.forFavorites(folderName.takeUnless { isAllFolder })
+                }
+            val histories by historyFlow.collectAsState(emptyList())
+            remember(histories) {
+                buildSet {
+                    for (item in histories) {
+                        val max = item.maxPage ?: continue
+                        if (max > 0 && item.pageIndex + 1 >= max) add(item.key)
+                    }
+                }
+            }
         }
     val linkedFolder =
         folders
@@ -322,38 +331,43 @@ fun FavoriteFolderPage(
         gridState.scrollToItem(0)
     }
     val displayedItems =
-        remember(baseItems, query, historyByKey, readFilter, sortType, isAllFolder) {
-            val keywords = query.trim().split(Regex("\\s+")).filter(String::isNotBlank)
-            baseItems
-                .filter { item -> keywords.all { keyword -> item.matchesFavoriteKeyword(keyword) } }
-                .filter { item ->
-                    val history = historyByKey[item.comicId to item.sourceKey]
-                    val completed =
-                        history?.maxPage?.let { max -> max > 0 && history.pageIndex + 1 >= max } == true
-                    when (readFilter) {
-                        "UnCompleted" -> !completed
-                        "Completed" -> completed
-                        else -> true
-                    }
-                }.let { filtered ->
-                    when (sortType) {
-                        "Name Asc" -> filtered.sortedBy { item -> item.title.lowercase() }
-                        "Name Desc" -> filtered.sortedByDescending { item -> item.title.lowercase() }
-                        "Time Newest" -> filtered.sortedByDescending(FavoriteItem::createdAt)
-                        "Time Oldest" -> filtered.sortedBy(FavoriteItem::createdAt)
-                        "Author" -> filtered.sortedBy { item -> item.author.orEmpty().lowercase() }
-                        else -> if (isAllFolder) filtered.sortedBy(FavoriteItem::displayOrder) else filtered
+        remember(baseItems, query, completedKeys, readFilter, sortType, isAllFolder) {
+            val filtered =
+                if (query.isBlank() && readFilter == "All") {
+                    baseItems
+                } else {
+                    val keywords = query.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+                    baseItems.filter { item ->
+                        val matchesFilter =
+                            when (readFilter) {
+                                "UnCompleted" -> item.key !in completedKeys
+                                "Completed" -> item.key in completedKeys
+                                else -> true
+                            }
+                        matchesFilter && keywords.all { keyword -> item.matchesFavoriteKeyword(keyword) }
                     }
                 }
+            when (sortType) {
+                "Name Asc" -> filtered.sortedBy { item -> item.title.lowercase() }
+                "Name Desc" -> filtered.sortedByDescending { item -> item.title.lowercase() }
+                "Time Newest" -> filtered.sortedByDescending(FavoriteItem::createdAt)
+                "Time Oldest" -> filtered.sortedBy(FavoriteItem::createdAt)
+                "Author" -> filtered.sortedBy { item -> item.author.orEmpty().lowercase() }
+                else -> if (isAllFolder) filtered.sortedBy(FavoriteItem::displayOrder) else filtered
+            }
         }
+    val itemByKey = remember(baseItems) { baseItems.associateBy { item -> item.comicId to item.sourceKey } }
     LaunchedEffect(baseItems) {
-        selectedKeys = selectedKeys.intersect(baseItems.map { it.comicId to it.sourceKey }.toSet())
+        if (selectedKeys.isNotEmpty()) selectedKeys = selectedKeys.intersect(itemByKey.keys)
     }
     val displayedComics = remember(displayedItems) { displayedItems.map(FavoriteItem::toComic) }
-    val itemByKey = remember(baseItems) { baseItems.associateBy { item -> item.comicId to item.sourceKey } }
     val selectedItems =
         remember(baseItems, selectedKeys) {
-            baseItems.filter { item -> item.comicId to item.sourceKey in selectedKeys }
+            if (selectedKeys.isEmpty()) {
+                emptyList()
+            } else {
+                baseItems.filter { item -> item.comicId to item.sourceKey in selectedKeys }
+            }
         }
     val movedSelectedMessage = stringResource(Res.string.moved_count_comics, selectedItems.size)
     val copiedSelectedMessage = stringResource(Res.string.copied_count_comics, selectedItems.size)

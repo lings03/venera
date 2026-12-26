@@ -395,10 +395,19 @@ fun ComicDetailsPage(
     val detailsListState = rememberLazyListState()
     val folders by container.database.favorites.folders
         .collectAsState(emptyList())
-    val readLater by container.database.readLater.items
-        .collectAsState(emptyList())
-    val histories by container.database.history.items
-        .collectAsState(emptyList())
+    val libraryKey = details?.key ?: comic.key
+    val detailsHistory by key(container.database, libraryKey) {
+        remember { container.database.history.observe(libraryKey.id, libraryKey.sourceKey) }
+            .collectAsState(null)
+    }
+    val queuedForLater by key(container.database, libraryKey) {
+        remember { container.database.readLater.observeContains(libraryKey.id, libraryKey.sourceKey) }
+            .collectAsState(false)
+    }
+    val containingFolders by key(container.database, libraryKey) {
+        remember { container.database.favorites.observeFoldersContaining(libraryKey.id, libraryKey.sourceKey) }
+            .collectAsState(emptySet())
+    }
     val appSettings by container.settingsStore.settings.collectAsState()
     val isCollection = comic.sourceKey == COLLECTION_SOURCE_KEY
     val collection = appSettings.comicCollections.firstOrNull { it.id == comic.id }.takeIf { isCollection }
@@ -444,15 +453,8 @@ fun ComicDetailsPage(
                         is AppResult.Failure -> AppLogger.warning("ComicDetails", result.message, result.throwable)
                     }
                 }
-                val old = container.database.history.get(comic.id, comic.sourceKey)
-                if (old != null) {
-                    container.database.history.put(
-                        old.copy(
-                            title = result.value.title,
-                            subtitle = result.value.subtitle,
-                            cover = result.value.cover,
-                        ),
-                    )
+                withContext(Dispatchers.Default) {
+                    container.database.history.refreshMetadata(comic.key, result.value)
                 }
             }
 
@@ -471,10 +473,6 @@ fun ComicDetailsPage(
 
     val favoriteFolderMenu: @Composable () -> Unit = {
         details?.let { value ->
-            val containingFolders =
-                container.database.favorites
-                    .foldersContaining(value.comicId, value.sourceKey)
-                    .toSet()
             val source = sources.firstOrNull { it.key == value.sourceKey }
             AppMenuPopup(
                 entries =
@@ -590,12 +588,6 @@ fun ComicDetailsPage(
         }
     }
 
-    val detailsHistory =
-        details?.let { value ->
-            histories.firstOrNull { item ->
-                item.comicId == value.comicId && item.sourceKey == value.sourceKey
-            }
-        }
     val openReader: () -> Unit = {
         details?.let { value ->
             val start =
@@ -627,11 +619,8 @@ fun ComicDetailsPage(
         details
             ?.takeIf { value ->
                 !tagGateBypassed && !isCollection && value.sourceKey != "local" && detailsHistory == null
-            }?.takeIf { value ->
-                container.database.favorites
-                    .foldersContaining(value.comicId, value.sourceKey)
-                    .isEmpty()
-            }?.blockedTagRule(appSettings.blockedTags)
+            }?.takeIf { containingFolders.isEmpty() }
+            ?.blockedTagRule(appSettings.blockedTags)
     val scrolledPastOverview by remember { derivedStateOf { detailsListState.firstVisibleItemIndex > 0 } }
     val readLabel =
         stringResource(if (detailsHistory == null) Res.string.start_reading else Res.string.continue_reading)
@@ -893,14 +882,6 @@ fun ComicDetailsPage(
                 val readerSettings = appSettings.effectiveReaderSettings(value.comicId, value.sourceKey)
                 val history = detailsHistory
                 val naturalChapters = value.chapters?.all.orEmpty()
-                val containingFolders =
-                    container.database.favorites
-                        .foldersContaining(value.comicId, value.sourceKey)
-                        .toSet()
-                val queuedForLater =
-                    readLater.any { item ->
-                        item.comicId == value.comicId && item.sourceKey == value.sourceKey
-                    }
                 val chapterGroups = value.chapters?.groups.orEmpty()
                 val allChapters = value.chapters?.all.orEmpty()
                 val chapterOrder = appSettings.chapterOrderFor(value.comicId, value.sourceKey)
@@ -2838,11 +2819,6 @@ fun ReaderPage(
             )
         },
         onBack = onBack,
-        isPageFavorite = { page ->
-            container.database.imageFavorites
-                .get(route.details.comicId, route.details.sourceKey)
-                ?.containsFavoritePage(route.chapterId, page + 1) == true
-        },
         onToggleFavorite = { page ->
             toggleRemoteImageFavorite(
                 container = container,
@@ -2970,11 +2946,6 @@ fun LocalReaderPage(
             navigate(route.copy(chapterId = chapterId, initialPage = if (openAtEnd) Int.MAX_VALUE else 0))
         },
         onBack = onBack,
-        isPageFavorite = { page ->
-            container.database.imageFavorites
-                .get(route.comic.comicId, route.comic.sourceKey)
-                ?.containsFavoritePage(route.chapterId.orEmpty(), page + 1) == true
-        },
         onToggleFavorite = { page ->
             toggleLocalImageFavorite(
                 container = container,
@@ -3102,7 +3073,6 @@ private fun ReaderScaffold(
     showEntryLoadingHero: Boolean,
     onChapterSelected: ((String, Boolean) -> Unit)? = null,
     onBack: () -> Unit,
-    isPageFavorite: ((Int) -> Boolean)? = null,
     onToggleFavorite: ((Int) -> Boolean)? = null,
     onComments: (() -> Unit)? = null,
     embeddedComments: (@Composable (ReaderEmbeddedCommentsActions) -> Unit)? = null,
@@ -3155,7 +3125,10 @@ private fun ReaderScaffold(
     val displaySliders = rememberReaderDisplaySliders(settings)
     val pairingShift = storedSettings.readerPairingShift(comicId, sourceKey, chapterId)
     var autoPageTurning by remember { mutableStateOf(false) }
-    var favoriteRevision by remember { mutableStateOf(false) }
+    val favoritePages by key(container.database, comicKey, chapterId) {
+        remember { container.database.imageFavorites.observeChapterPages(comicKey, chapterId.orEmpty()) }
+            .collectAsState(emptySet())
+    }
     var controlsVisible by remember(comicKey, chapterId) { mutableStateOf(false) }
     var showChapterPicker by remember { mutableStateOf(false) }
     var showPagePicker by remember { mutableStateOf(false) }
@@ -3363,7 +3336,6 @@ private fun ReaderScaffold(
             ReaderKeyAction.ToggleFavorite -> {
                 if (onToggleFavorite == null) return false
                 onToggleFavorite(currentPage)
-                favoriteRevision = !favoriteRevision
             }
 
             ReaderKeyAction.ToggleControls -> {
@@ -3788,10 +3760,7 @@ private fun ReaderScaffold(
                                         quickCollectMode = settings.quickCollectImage,
                                         onQuickCollect =
                                             if (settings.quickCollectImage != "No") {
-                                                { page ->
-                                                    onToggleFavorite?.invoke(page)
-                                                    favoriteRevision = !favoriteRevision
-                                                }
+                                                { page -> onToggleFavorite?.invoke(page) }
                                             } else {
                                                 null
                                             },
@@ -3853,10 +3822,7 @@ private fun ReaderScaffold(
                                         quickCollectMode = settings.quickCollectImage,
                                         onQuickCollect =
                                             if (settings.quickCollectImage != "No") {
-                                                { page ->
-                                                    onToggleFavorite?.invoke(page)
-                                                    favoriteRevision = !favoriteRevision
-                                                }
+                                                { page -> onToggleFavorite?.invoke(page) }
                                             } else {
                                                 null
                                             },
@@ -3921,10 +3887,7 @@ private fun ReaderScaffold(
                                         sourceKey = sourceKey,
                                         comicId = comicId,
                                         chapterId = chapterId,
-                                        onQuickCollect = { page ->
-                                            onToggleFavorite?.invoke(page)
-                                            favoriteRevision = !favoriteRevision
-                                        },
+                                        onQuickCollect = { page -> onToggleFavorite?.invoke(page) },
                                         embeddedComments = if (embedsCommentsAtEnd) embeddedComments else null,
                                         embeddedCommentsRequest = embeddedCommentsRequest,
                                         onEmbeddedExit = {
@@ -4033,7 +3996,7 @@ private fun ReaderScaffold(
                 actions =
                     buildList {
                         if (onToggleFavorite != null) {
-                            val favoriteSelected = favoriteRevision.let { isPageFavorite?.invoke(currentPage) == true }
+                            val favoriteSelected = currentPage + 1 in favoritePages
                             add(
                                 ReaderToolbarAction(
                                     key = "favorite",
@@ -4042,7 +4005,6 @@ private fun ReaderScaffold(
                                     selected = favoriteSelected,
                                     onClick = {
                                         onToggleFavorite(currentPage)
-                                        favoriteRevision = !favoriteRevision
                                         controlsVisible = true
                                     },
                                 ),
@@ -6684,11 +6646,6 @@ private fun toggleImageFavorite(
     }
     return adding
 }
-
-private fun ImageFavorite.containsFavoritePage(
-    chapterId: String,
-    page: Int,
-): Boolean = favoritePages { "" }.any { it.chapterId == chapterId && it.page == page }
 
 private fun ImageFavorite.favoritePages(chapterNameFallback: (Int) -> String): List<StoredFavoritePage> =
     chapters.flatMap { chapterElement ->

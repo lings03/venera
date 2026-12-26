@@ -19,6 +19,16 @@ SELECT *
 FROM history
 WHERE comic_id = ? AND source_key = ?;
 
+selectHistoryMetadata:
+SELECT title, subtitle, cover
+FROM history
+WHERE comic_id = ? AND source_key = ?;
+
+updateHistoryMetadata:
+UPDATE history
+SET title = ?, subtitle = ?, cover = ?
+WHERE comic_id = ? AND source_key = ?;
+
 selectHistories:
 SELECT *
 FROM history
@@ -84,6 +94,15 @@ WHERE comic_id = ? AND source_key = ?;
 deleteHistoriesBefore:
 DELETE FROM history
 WHERE updated_at < ?;
+
+deleteUnfavoritedHistories:
+DELETE FROM history
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM favorite_item
+    WHERE favorite_item.comic_id = history.comic_id
+      AND favorite_item.source_key = history.source_key
+);
 
 clearHistories:
 DELETE FROM history;

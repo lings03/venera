@@ -258,8 +258,6 @@ fun HistoryPage(
 ) {
     val items by container.database.history.items
         .collectAsState(emptyList())
-    val favorites by container.database.favorites.allItems
-        .collectAsState(emptyList())
     val sources by container.sourceService.sources.collectAsState()
     val scope = rememberCoroutineScope()
     val feedback = LocalAppFeedback.current
@@ -275,35 +273,44 @@ fun HistoryPage(
         selecting = false
         selectedKeys = emptySet()
     }
-    val sourceNames = sources.associate { source -> source.key to source.name }
-    val favoriteKeys =
-        favorites
-            .map { item -> item.comicId to item.sourceKey }
-            .toSet()
+    val sourceNames = remember(sources) { sources.associate { source -> source.key to source.name } }
     val filteredItems =
-        items.filter { item ->
-            query.isBlank() ||
+        remember(items, query, sourceNames) {
+            if (query.isBlank()) return@remember items
+            items.filter { item ->
                 item.title.contains(query, ignoreCase = true) ||
-                item.subtitle.orEmpty().contains(query, ignoreCase = true) ||
-                sourceNames[item.sourceKey].orEmpty().contains(query, ignoreCase = true)
+                    item.subtitle.orEmpty().contains(query, ignoreCase = true) ||
+                    sourceNames[item.sourceKey].orEmpty().contains(query, ignoreCase = true)
+            }
         }
+    val chapterTemplate = stringResource(Res.string.chapter_ep, "{n}")
+    val pageTemplate = stringResource(Res.string.page_page, "{n}")
     val comics =
-        filteredItems.map { item ->
-            val progress =
-                listOf(
-                    stringResource(Res.string.chapter_ep, item.chapterIndex + 1),
-                    stringResource(Res.string.page_page, item.pageIndex + 1),
-                    sourceNames[item.sourceKey] ?: item.sourceKey,
-                ).joinToString(" · ")
-            Comic(item.comicId, item.sourceKey, item.title, item.cover, progress, tags = listOfNotNull(item.subtitle))
+        remember(filteredItems, sourceNames, chapterTemplate, pageTemplate) {
+            filteredItems.map { item ->
+                val chapter = chapterTemplate.replace("{n}", (item.chapterIndex + 1).toString())
+                val page = pageTemplate.replace("{n}", (item.pageIndex + 1).toString())
+                val progress = "$chapter · $page · ${sourceNames[item.sourceKey] ?: item.sourceKey}"
+                Comic(
+                    item.comicId,
+                    item.sourceKey,
+                    item.title,
+                    item.cover,
+                    progress,
+                    tags = listOfNotNull(item.subtitle),
+                )
+            }
         }
     LaunchedEffect(items) {
-        selectedKeys = selectedKeys.intersect(items.map { it.comicId to it.sourceKey }.toSet())
+        if (selectedKeys.isNotEmpty()) {
+            selectedKeys = selectedKeys.intersect(items.map { it.comicId to it.sourceKey }.toSet())
+        }
     }
+    val timeZone = TimeZone.currentSystemDefault()
     val today =
         Clock.System
             .now()
-            .toLocalDateTime(TimeZone.currentSystemDefault())
+            .toLocalDateTime(timeZone)
             .date
             .toEpochDays()
     val todayLabel = stringResource(Res.string.today)
@@ -311,23 +318,25 @@ fun HistoryPage(
     val weekLabel = stringResource(Res.string.this_week)
     val earlierLabel = stringResource(Res.string.earlier)
     val groupByKey =
-        filteredItems.associate { item ->
-            val itemDay =
-                runCatching {
-                    Instant
-                        .fromEpochMilliseconds(item.updatedAt)
-                        .toLocalDateTime(TimeZone.currentSystemDefault())
-                        .date
-                        .toEpochDays()
-                }.getOrDefault(today)
-            val age = today - itemDay
-            (item.comicId to item.sourceKey) to
-                when {
-                    age <= 0L -> todayLabel
-                    age == 1L -> yesterdayLabel
-                    age < 7L -> weekLabel
-                    else -> earlierLabel
-                }
+        remember(items, today, timeZone, todayLabel, yesterdayLabel, weekLabel, earlierLabel) {
+            items.associate { item ->
+                val itemDay =
+                    runCatching {
+                        Instant
+                            .fromEpochMilliseconds(item.updatedAt)
+                            .toLocalDateTime(timeZone)
+                            .date
+                            .toEpochDays()
+                    }.getOrDefault(today)
+                val age = today - itemDay
+                item.key to
+                    when {
+                        age <= 0L -> todayLabel
+                        age == 1L -> yesterdayLabel
+                        age < 7L -> weekLabel
+                        else -> earlierLabel
+                    }
+            }
         }
 
     suspend fun refresh(targets: List<com.lings.venera.model.HistoryItem>) {
@@ -392,9 +401,7 @@ fun HistoryPage(
                 text = stringResource(Res.string.clear_unfavorited),
                 modifier = Modifier.padding(top = 4.dp),
                 onClick = {
-                    items
-                        .filter { item -> (item.comicId to item.sourceKey) !in favoriteKeys }
-                        .forEach { item -> container.database.history.remove(item.comicId, item.sourceKey) }
+                    container.database.history.clearUnfavorited()
                     pendingClear = false
                 },
             )
@@ -591,7 +598,7 @@ fun HistoryPage(
                                     .coerceAtLeast(0.dp) + 16.dp,
                         ),
                     selectedKeys = selectedKeys,
-                    groupForComic = { comic -> groupByKey[comic.id to comic.sourceKey] },
+                    groupForComic = { comic -> groupByKey[comic.key] },
                     onComicLongClick = { comic ->
                         selecting = true
                         selectedKeys += comic.id to comic.sourceKey

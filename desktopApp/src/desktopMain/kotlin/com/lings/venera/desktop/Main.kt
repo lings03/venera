@@ -24,6 +24,7 @@ import com.lings.venera.data.FollowUpdateProgress
 import com.lings.venera.data.FollowUpdatesReport
 import com.lings.venera.generated.resources.Res
 import com.lings.venera.generated.resources.app_icon
+import com.lings.venera.generated.resources.window_icon
 import com.lings.venera.platform.DesktopPlatformServices
 import com.lings.venera.ui.TrainingTour
 import com.lings.venera.ui.configureDesktopTextRendering
@@ -50,26 +51,55 @@ import java.awt.event.ComponentEvent
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import javax.swing.Timer
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
+    configurePackagedNativeLibraries()
     if ("--headless" in args) {
         exitProcess(runBlocking { runHeadless(args.toList()) })
     }
+    if (DesktopHostPlatform.current == DesktopHostPlatform.Windows) {
+        // Skiko creates its own Direct3D device. Avoid a second one for the Swing host.
+        if (System.getProperty("sun.java2d.d3d") == null) System.setProperty("sun.java2d.d3d", "false")
+        prepareWindowsBackdrop()
+    }
+    // Overlap settings, SQLite and source setup with Swing/Skia window creation.
+    val trainingRun = AotTrainingRun.startIfRequested()
+    val platformServices = DesktopPlatformServices(args.toList(), pathsOverride = trainingRun?.paths)
+    val container = AppContainer(platformServices)
+    container.startInitialization()
     installDesktopImageLoader()
-    launchDesktop(args.toList())
+    launchDesktop(platformServices, container, trainingRun)
+}
+
+private fun configurePackagedNativeLibraries() {
+    val resources = System.getProperty("compose.application.resources.dir") ?: return
+    val directory = Path.of(resources)
+
+    fun useLibrary(
+        file: String,
+        property: String,
+    ) {
+        if (System.getProperty(property) == null && Files.isRegularFile(directory.resolve(file))) {
+            System.setProperty(property, resources)
+        }
+    }
+
+    useLibrary("sqlitejdbc.dll", "org.sqlite.lib.path")
+    useLibrary("jnidispatch.dll", "jna.boot.library.path")
+    useLibrary("quickjs.dll", "com.dokar.quickjs.library.path")
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
-private fun launchDesktop(initialLinks: List<String>) =
+private fun launchDesktop(
+    platformServices: DesktopPlatformServices,
+    container: AppContainer,
+    trainingRun: AotTrainingRun?,
+) {
     application {
-        val trainingRun = remember { AotTrainingRun.startIfRequested() }
-        val platformServices =
-            androidx.compose.runtime.remember {
-                DesktopPlatformServices(initialLinks, pathsOverride = trainingRun?.paths)
-            }
         var shutdownRequested by remember { mutableStateOf(false) }
         val trainingTour =
             remember(trainingRun) {
@@ -120,7 +150,7 @@ private fun launchDesktop(initialLinks: List<String>) =
             onCloseRequest = { shutdownRequested = true },
             state = windowState,
             title = "Venera",
-            icon = painterResource(Res.drawable.app_icon),
+            icon = painterResource(if (macFullSizeContent) Res.drawable.app_icon else Res.drawable.window_icon),
             decoration =
                 if (macFullSizeContent) {
                     WindowDecoration.SystemDefault
@@ -215,10 +245,14 @@ private fun launchDesktop(initialLinks: List<String>) =
             val frameWindowScope = this
             VeneraApp(
                 platformServices = platformServices,
+                providedContainer = container,
                 shutdownRequested = shutdownRequested,
                 onShutdownReady = ::exitApplication,
                 onForceShutdown = ::exitApplication,
-                onStartupUiReady = { trainingRun?.reportStartup() },
+                onStartupUiReady = {
+                    trainingRun?.reportStartup()
+                    trainingRun?.report("Skiko renderer: ${window.renderApi}")
+                },
                 trainingTour = trainingTour,
                 contentFrame = { content ->
                     frameWindowScope.DesktopWindowFrame(
@@ -232,6 +266,7 @@ private fun launchDesktop(initialLinks: List<String>) =
             )
         }
     }
+}
 
 private fun java.awt.Window.belongsTo(root: java.awt.Window): Boolean =
     generateSequence(this) { window -> window.owner }.any { window -> window === root }

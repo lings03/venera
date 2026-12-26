@@ -18,12 +18,12 @@ import com.lings.venera.platform.AndroidPlatformServices
 class MainActivity : FragmentActivity() {
     private lateinit var platformServices: AndroidPlatformServices
     private lateinit var appContainer: AppContainer
-    private var startupUiReady = false
+    private var firstFrameReady = false
     private var fullyDrawnReported = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
-        splashScreen.setKeepOnScreenCondition { !startupUiReady }
+        splashScreen.setKeepOnScreenCondition { !firstFrameReady }
         super.onCreate(savedInstanceState)
         val session = AndroidAppSession.attach(this)
         platformServices = session.platformServices
@@ -80,7 +80,8 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun onStartupUiReady(fullyReady: Boolean) {
-        startupUiReady = true
+        // Release the splash for an interactive page, even when the selected tab still needs sources.
+        firstFrameReady = true
         if (fullyReady && !fullyDrawnReported) {
             fullyDrawnReported = true
             reportFullyDrawn()

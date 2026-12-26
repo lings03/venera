@@ -60,7 +60,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -244,7 +243,26 @@ private val rootDestinations =
         RootDestination(Res.string.categories, VeneraIcons.Categories),
     )
 
-private val LocalRootNavigationBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+internal enum class StartupUiStage { Waiting, Interactive, FullyReady }
+
+internal fun startupUiStage(
+    state: AppStartupState,
+    initialRoot: Int,
+    sourcesReady: Boolean,
+    platform: AppPlatform,
+): StartupUiStage =
+    when {
+        state is AppStartupState.Failed -> StartupUiStage.Interactive
+
+        state !is AppStartupState.Ready -> StartupUiStage.Waiting
+
+        initialRoot < 2 || sourcesReady -> StartupUiStage.FullyReady
+
+        // Explore and Categories already show navigation and skeletons while sources initialize.
+        platform == AppPlatform.Android -> StartupUiStage.Interactive
+
+        else -> StartupUiStage.Waiting
+    }
 
 @Composable
 fun VeneraApp(
@@ -266,13 +284,17 @@ fun VeneraApp(
     val scope = rememberCoroutineScope()
     LaunchedEffect(container) { container.startInitialization() }
     val currentOnStartupUiReady by rememberUpdatedState(onStartupUiReady)
-    LaunchedEffect(startupState, sourcesReady) {
-        val coreReady = startupState is AppStartupState.Ready
-        val initialRoot = initialRootIndex(container.settingsStore.settings.value.initialPage)
-        val finalUiReady = coreReady && (initialRoot < 2 || sourcesReady)
-        if (finalUiReady || startupState is AppStartupState.Failed) {
+    val startupStage =
+        startupUiStage(
+            startupState,
+            initialRootIndex(container.settingsStore.settings.value.initialPage),
+            sourcesReady,
+            platformServices.platform,
+        )
+    LaunchedEffect(container, startupStage) {
+        if (startupStage != StartupUiStage.Waiting) {
             withFrameNanos {}
-            currentOnStartupUiReady(finalUiReady)
+            currentOnStartupUiReady(startupStage == StartupUiStage.FullyReady)
         }
     }
     DisposableEffect(container, closeContainerOnDispose) {
@@ -322,46 +344,41 @@ fun VeneraApp(
                 LocalVisualEffectsEnabled provides
                     (settings.blurEffectsEnabled && platformServices.supportsBlurEffects),
             ) {
-                val rootNavigationBackdrop = rememberVeneraBackdrop()
-                CompositionLocalProvider(
-                    LocalRootNavigationBackdrop provides rootNavigationBackdrop,
-                ) {
-                    contentFrame {
-                        AppUiHost {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                when (val state = startupState) {
-                                    AppStartupState.Idle, AppStartupState.Loading -> {
-                                        LoadingState()
-                                    }
-
-                                    is AppStartupState.Failed -> {
-                                        MessageState(
-                                            title = stringResource(Res.string.failed_to_initialize_application),
-                                            message = localizedString(state.message),
-                                            action = {
-                                                TextButton(
-                                                    stringResource(Res.string.retry),
-                                                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                                                    onClick = { scope.launch { container.retryInitialization() } },
-                                                )
-                                            },
-                                        )
-                                    }
-
-                                    is AppStartupState.Ready -> {
-                                        LockedContent(container, trainingTour)
-                                    }
+                contentFrame {
+                    AppUiHost {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            when (val state = startupState) {
+                                AppStartupState.Idle, AppStartupState.Loading -> {
+                                    LoadingState()
                                 }
-                                if (shutdownRequested) {
-                                    if (startupState is AppStartupState.Ready) {
-                                        UploadShutdownGuard(
-                                            container = container,
-                                            onShutdownReady = onShutdownReady,
-                                            onForceShutdown = onForceShutdown,
-                                        )
-                                    } else if (!restoreInProgress) {
-                                        LaunchedEffect(startupState, onShutdownReady) { onShutdownReady() }
-                                    }
+
+                                is AppStartupState.Failed -> {
+                                    MessageState(
+                                        title = stringResource(Res.string.failed_to_initialize_application),
+                                        message = localizedString(state.message),
+                                        action = {
+                                            TextButton(
+                                                stringResource(Res.string.retry),
+                                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                                onClick = { scope.launch { container.retryInitialization() } },
+                                            )
+                                        },
+                                    )
+                                }
+
+                                is AppStartupState.Ready -> {
+                                    LockedContent(container, trainingTour)
+                                }
+                            }
+                            if (shutdownRequested) {
+                                if (startupState is AppStartupState.Ready) {
+                                    UploadShutdownGuard(
+                                        container = container,
+                                        onShutdownReady = onShutdownReady,
+                                        onForceShutdown = onForceShutdown,
+                                    )
+                                } else if (!restoreInProgress) {
+                                    LaunchedEffect(startupState, onShutdownReady) { onShutdownReady() }
                                 }
                             }
                         }
@@ -381,7 +398,7 @@ private fun MobileRootScaffold(
     modifier: Modifier = Modifier,
     content: @Composable (LayerBackdrop?) -> Unit,
 ) {
-    val backdrop = LocalRootNavigationBackdrop.current
+    val backdrop = rememberVeneraBackdrop()
     val navigationPageVisible = LocalNavigationPageVisible.current
     Scaffold(
         modifier = modifier.fillMaxSize(),

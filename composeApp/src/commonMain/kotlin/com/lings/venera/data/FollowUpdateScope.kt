@@ -1,11 +1,15 @@
 package com.lings.venera.data
 
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToOne
 import com.lings.venera.model.FavoriteItem
 import com.lings.venera.settings.AppSettings
 import com.lings.venera.settings.SettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -42,21 +46,48 @@ fun AppSettings.withFollowUpdateScope(scope: FollowUpdateScope, intervalHours: I
         followUpdatesIntervalHours = intervalHours.takeIf { it in 1..168 } ?: 24,
     )
 
-fun FavoritesRepository.followedItems(settings: AppSettings): Flow<List<FavoriteItem>> {
-    val scope = settings.followUpdateScope()
-    return allItems.map(scope::select)
+// Older Android SQLite builds allow 999 bind parameters. Reserve one for the unavailable marker.
+internal val FollowUpdateScope.needsInMemoryFilter: Boolean get() = !allFolders && folderNames.size > 998
+
+fun FavoritesRepository.followedItems(settings: AppSettings): Flow<List<FavoriteItem>> =
+    followedItems(settings.followUpdateScope())
+
+private fun FavoritesRepository.followedItems(scope: FollowUpdateScope): Flow<List<FavoriteItem>> {
+    if (!scope.isEnabled) return flowOf(emptyList())
+    val rows = if (scope.allFolders || scope.needsInMemoryFilter) allItems else itemsInFolders(scope.folderNames)
+    return rows
+        .map { if (scope.needsInMemoryFilter) scope.select(it) else it.distinctFollowUpdateItems() }
+        .flowOn(Dispatchers.Default)
 }
 
 fun FavoritesRepository.followedItemsNow(settings: AppSettings): List<FavoriteItem> =
-    settings.followUpdateScope().select(allItemsNow())
+    followedItemsNow(settings.followUpdateScope())
 
-fun FavoritesRepository.followedUpdateCount(settings: AppSettings): Flow<Long> =
-    followedItems(settings).map { items ->
-        items.count { it.hasNewUpdate && !it.isUnavailableForFollowUpdates }.toLong()
+private fun FavoritesRepository.followedItemsNow(scope: FollowUpdateScope): List<FavoriteItem> =
+    when {
+        !scope.isEnabled -> emptyList()
+        scope.allFolders -> allItemsNow().distinctFollowUpdateItems()
+        scope.needsInMemoryFilter -> scope.select(allItemsNow())
+        else -> itemsInFoldersNow(scope.folderNames).distinctFollowUpdateItems()
     }
 
-fun FavoritesRepository.followedUpdateCountNow(settings: AppSettings): Long =
-    followedItemsNow(settings).count { it.hasNewUpdate && !it.isUnavailableForFollowUpdates }.toLong()
+fun FavoritesRepository.followedUpdateCount(settings: AppSettings): Flow<Long> {
+    val scope = settings.followUpdateScope()
+    return when {
+        !scope.isEnabled -> flowOf(0L)
+        scope.needsInMemoryFilter -> followedItems(scope).map { items -> items.count { it.hasNewUpdate }.toLong() }
+        else -> followedUpdateCountQuery(scope).asFlow().mapToOne(Dispatchers.Default)
+    }
+}
+
+fun FavoritesRepository.followedUpdateCountNow(settings: AppSettings): Long {
+    val scope = settings.followUpdateScope()
+    return when {
+        !scope.isEnabled -> 0L
+        scope.needsInMemoryFilter -> followedItemsNow(scope).count { it.hasNewUpdate }.toLong()
+        else -> followedUpdateCountQuery(scope).executeAsOne()
+    }
+}
 
 internal val FavoriteItem.followUpdateKey: Pair<String, String> get() = sourceKey to comicId
 
@@ -77,11 +108,13 @@ internal fun List<FavoriteItem>.distinctFollowUpdateItems(): List<FavoriteItem> 
         )
     }
 
-internal fun FavoriteItem.isDueForFollowUpdates(currentTime: Long, intervalHours: Int): Boolean {
-    if (isUnavailableForFollowUpdates) return false
-    val lastCheck = lastCheckTime ?: return true
+internal fun FavoriteItem.isDueForFollowUpdates(currentTime: Long, intervalHours: Int): Boolean =
+    isFollowCheckDue(lastCheckTime, currentTime, intervalHours)
+
+internal fun isFollowCheckDue(lastCheck: Long?, currentTime: Long, intervalHours: Int): Boolean {
+    if (lastCheck == UNAVAILABLE_FOLLOW_UPDATE_CHECK_TIME) return false
     // A clock correction must not prevent future checks indefinitely.
-    if (lastCheck <= 0L || lastCheck > currentTime) return true
+    if (lastCheck == null || lastCheck <= 0L || lastCheck > currentTime) return true
     val hours = intervalHours.takeIf { it in 1..168 } ?: 24
     return currentTime - lastCheck >= hours * 60L * 60L * 1_000L
 }
