@@ -46,6 +46,7 @@ import java.awt.Dimension
 import java.awt.Frame
 import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
+import java.awt.Toolkit
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import java.awt.event.WindowAdapter
@@ -115,8 +116,9 @@ private fun launchDesktop(
                 }
             }
         val savedWindow =
-            androidx.compose.runtime.remember(platformServices) {
-                loadWindowPlacement(platformServices.paths.dataDirectory.toString())
+            remember(platformServices) {
+                val saved = loadWindowPlacement(platformServices.paths.dataDirectory.toString())
+                fitWindowPlacement(saved, screenWorkAreas())
             }
         val windowState =
             rememberWindowState(
@@ -128,12 +130,11 @@ private fun launchDesktop(
                     },
                 position =
                     savedWindow
-                        ?.takeIf(SavedWindowPlacement::isVisibleOnAnyScreen)
                         ?.let { value -> WindowPosition.Absolute(value.x.dp, value.y.dp) }
                         ?: WindowPosition.Aligned(Alignment.Center),
                 size =
                     savedWindow
-                        ?.let { value -> DpSize(value.width.coerceAtLeast(500).dp, value.height.coerceAtLeast(600).dp) }
+                        ?.let { value -> DpSize(value.width.dp, value.height.dp) }
                         ?: DpSize(width = 1_080.dp, height = 760.dp),
             )
         val hostPlatform = remember { DesktopHostPlatform.current }
@@ -159,23 +160,31 @@ private fun launchDesktop(
                 },
             transparent = !macFullSizeContent,
             init = { window ->
+                window.minimumSize =
+                    Dimension(minOf(500, savedWindow?.width ?: 500), minOf(600, savedWindow?.height ?: 600))
                 configureDesktopTextRendering(window)
                 configureMacFullSizeContent(window)
                 systemBackdropController.install(window)
             },
         ) {
-            window.minimumSize = Dimension(500, 600)
             DisposableEffect(window, systemBackdropController) {
                 onDispose {
                     systemBackdropController.detach(window)
                 }
             }
             DisposableEffect(window, platformServices) {
-                var normalBounds =
-                    savedWindow
-                        ?.takeIf(SavedWindowPlacement::isVisibleOnAnyScreen)
-                        ?.bounds
-                        ?: window.bounds
+                var normalBounds = savedWindow?.bounds ?: window.bounds
+
+                fun rememberFloatingBounds() {
+                    if (window.isMaximized() || window.width < window.minimumSize.width ||
+                        window.height < window.minimumSize.height
+                    ) {
+                        return
+                    }
+                    if (windowState.placement == WindowPlacement.Fullscreen) return
+                    if (window.graphicsConfiguration?.device?.fullScreenWindow === window) return
+                    normalBounds = window.bounds
+                }
                 val placementTimer =
                     Timer(WINDOW_PLACEMENT_DEBOUNCE_MILLIS) {
                         saveWindowPlacement(
@@ -186,9 +195,7 @@ private fun launchDesktop(
                     }.apply { isRepeats = false }
 
                 fun schedulePlacementSave() {
-                    if (!window.isMaximized() && window.width >= 500 && window.height >= 600) {
-                        normalBounds = window.bounds
-                    }
+                    rememberFloatingBounds()
                     placementTimer.restart()
                 }
 
@@ -209,6 +216,7 @@ private fun launchDesktop(
                 val lifecycleListener =
                     object : WindowAdapter() {
                         override fun windowGainedFocus(event: WindowEvent) {
+                            systemBackdropController.refreshAccessibility(window)
                             platformServices.notifyAppResumed()
                         }
 
@@ -229,9 +237,7 @@ private fun launchDesktop(
                 window.addWindowStateListener(lifecycleListener)
                 onDispose {
                     placementTimer.stop()
-                    if (!window.isMaximized() && window.width >= 500 && window.height >= 600) {
-                        normalBounds = window.bounds
-                    }
+                    rememberFloatingBounds()
                     saveWindowPlacement(
                         dataDirectory = platformServices.paths.dataDirectory.toString(),
                         bounds = normalBounds,
@@ -276,7 +282,7 @@ private fun java.awt.Window.belongsTo(root: java.awt.Window): Boolean =
 
 private fun Frame.isMaximized(): Boolean = extendedState and Frame.MAXIMIZED_BOTH == Frame.MAXIMIZED_BOTH
 
-private data class SavedWindowPlacement(
+internal data class SavedWindowPlacement(
     val x: Int,
     val y: Int,
     val width: Int,
@@ -285,15 +291,56 @@ private data class SavedWindowPlacement(
 ) {
     val bounds: Rectangle
         get() = Rectangle(x, y, width, height)
+}
 
-    fun isVisibleOnAnyScreen(): Boolean =
-        runCatching {
-            GraphicsEnvironment
-                .getLocalGraphicsEnvironment()
-                .screenDevices
-                .flatMap { device -> device.configurations.toList() }
-                .any { configuration -> configuration.bounds.intersects(bounds) }
-        }.getOrDefault(false)
+private fun screenWorkAreas(): List<Rectangle> =
+    runCatching {
+        val environment = GraphicsEnvironment.getLocalGraphicsEnvironment()
+        val devices = listOf(environment.defaultScreenDevice) + environment.screenDevices
+        devices.distinct().map { device ->
+            val config = device.defaultConfiguration
+            val bounds = config.bounds
+            val insets = Toolkit.getDefaultToolkit().getScreenInsets(config)
+            Rectangle(
+                bounds.x + insets.left,
+                bounds.y + insets.top,
+                bounds.width - insets.left - insets.right,
+                bounds.height - insets.top - insets.bottom,
+            )
+        }
+    }.getOrDefault(emptyList())
+
+// Use AWT logical units throughout, including negative origins on secondary
+// displays. A single visible pixel does not guarantee a reachable title bar.
+internal fun fitWindowPlacement(
+    saved: SavedWindowPlacement?,
+    workAreas: List<Rectangle>,
+): SavedWindowPlacement? {
+    val primary = workAreas.firstOrNull { it.width > 0 && it.height > 0 } ?: return null
+    val previous = saved?.bounds
+    val screen =
+        previous?.let { bounds ->
+            workAreas.filter { it.intersects(bounds) }.maxByOrNull {
+                val overlap = it.intersection(bounds)
+                overlap.width.toLong() * overlap.height
+            }
+        }
+    val area = screen ?: primary
+    val width = (saved?.width ?: 1_080).coerceAtLeast(500).coerceAtMost(area.width)
+    val height = (saved?.height ?: 760).coerceAtLeast(600).coerceAtMost(area.height)
+    val spareWidth = (area.width - width).coerceAtLeast(0)
+    val spareHeight = (area.height - height).coerceAtLeast(0)
+    return SavedWindowPlacement(
+        x = previous?.takeIf { screen != null }?.x?.coerceIn(area.x, area.x + spareWidth) ?: (area.x + spareWidth / 2),
+        y =
+            previous?.takeIf { screen != null }?.y?.coerceIn(
+                area.y,
+                area.y + spareHeight,
+            ) ?: (area.y + spareHeight / 2),
+        width = width,
+        height = height,
+        maximized = saved?.maximized == true,
+    )
 }
 
 private fun loadWindowPlacement(dataDirectory: String): SavedWindowPlacement? {
@@ -310,7 +357,7 @@ private fun loadWindowPlacement(dataDirectory: String): SavedWindowPlacement? {
             width = root.getValue("width").jsonPrimitive.intOrNull ?: error("Invalid window width"),
             height = root.getValue("height").jsonPrimitive.intOrNull ?: error("Invalid window height"),
             maximized = root["maximized"]?.jsonPrimitive?.booleanOrNull == true,
-        ).takeIf { value -> value.width >= 500 && value.height >= 600 }
+        ).takeIf { value -> value.width > 0 && value.height > 0 }
     }.onFailure { throwable ->
         AppLogger.warning("Window", "Could not restore the desktop window placement", throwable)
     }.getOrNull()
@@ -321,7 +368,7 @@ private fun saveWindowPlacement(
     bounds: Rectangle,
     maximized: Boolean,
 ) {
-    if (bounds.width < 500 || bounds.height < 600) return
+    if (bounds.isEmpty) return
     val directory =
         java.nio.file.Path
             .of(dataDirectory)
@@ -349,7 +396,7 @@ private fun saveWindowPlacement(
             Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
         }
     }.onFailure { throwable ->
-        runCatching { Files.deleteIfExists(temporary) }
+        runCatching { Files.deleteIfExists(temporary) }.onFailure(throwable::addSuppressed)
         AppLogger.warning("Window", "Could not save the desktop window placement", throwable)
     }
 }

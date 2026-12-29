@@ -200,7 +200,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -306,7 +306,7 @@ fun HistoryPage(
             selectedKeys = selectedKeys.intersect(items.map { it.comicId to it.sourceKey }.toSet())
         }
     }
-    val timeZone = TimeZone.currentSystemDefault()
+    val timeZone = TimeZoneContext.System.currentTimeZone()
     val today =
         Clock.System
             .now()
@@ -2838,7 +2838,7 @@ private fun deleteLocalComic(
 
 private fun Long.formatLogTime(): String =
     runCatching {
-        Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZone.currentSystemDefault()).toString()
+        Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZoneContext.System.currentTimeZone()).toString()
     }.getOrDefault(toString())
 
 private val COMIC_MIGRATION_FILTER =

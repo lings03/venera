@@ -195,22 +195,15 @@ class FollowUpdatesService(
                         var error = collectionCheck?.error
                         if (copies.isNotEmpty() && collectionCheck?.signatureToRecord != null) {
                             currentCoroutineContext().ensureActive()
-                            when (
-                                val saved =
-                                    requireNotNull(collectionRepository).recordFollowSignature(
-                                        item.comicId,
-                                        collectionCheck.signatureToRecord,
-                                    )
-                            ) {
-                                is AppResult.Success -> {
-                                    Unit
-                                }
-
-                                is AppResult.Failure -> {
-                                    if (saved.throwable is CancellationException) throw saved.throwable
-                                    currentCoroutineContext().ensureActive()
-                                    error = listOfNotNull(error, saved.message).joinToString("; ")
-                                }
+                            val saved =
+                                requireNotNull(collectionRepository).recordFollowSignature(
+                                    item.comicId,
+                                    collectionCheck.signatureToRecord,
+                                )
+                            if (saved is AppResult.Failure) {
+                                if (saved.throwable is CancellationException) throw saved.throwable
+                                currentCoroutineContext().ensureActive()
+                                error = listOfNotNull(error, saved.message).joinToString("; ")
                             }
                         }
                         if (error != null) {

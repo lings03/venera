@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -71,7 +73,7 @@ fun DebugPage(
     val settings by container.settingsStore.settings.collectAsState()
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    var code by remember { mutableStateOf("") }
+    val code = remember { TextFieldState() }
     var evaluationResult by remember { mutableStateOf<AppResult<String>?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var running by remember { mutableStateOf(false) }
@@ -147,14 +149,15 @@ fun DebugPage(
                                 .padding(bottom = 4.dp),
                         endActions = {
                             IconButton(
-                                enabled = code.isNotBlank() && !running,
+                                enabled = code.text.isNotBlank() && !running,
                                 onClick = {
                                     if (!running) {
                                         running = true
                                         scope.launch {
                                             evaluationResult = null
                                             try {
-                                                evaluationResult = container.sourceService.evaluateJavaScript(code)
+                                                evaluationResult =
+                                                    container.sourceService.evaluateJavaScript(code.text.toString())
                                             } catch (throwable: Throwable) {
                                                 currentCoroutineContext().ensureActive()
                                                 AppLogger.warning(
@@ -183,13 +186,10 @@ fun DebugPage(
                         },
                     ) {
                         TextField(
-                            value = code,
-                            onValueChange = { code = it },
+                            state = code,
                             modifier = Modifier.fillMaxWidth(),
                             label = stringResource(Res.string.javascript),
-                            singleLine = false,
-                            minLines = 5,
-                            maxLines = 12,
+                            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 5, maxHeightInLines = 12),
                             textStyle = MiuixTheme.textStyles.body2.copy(fontFamily = FontFamily.Monospace),
                             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                         )

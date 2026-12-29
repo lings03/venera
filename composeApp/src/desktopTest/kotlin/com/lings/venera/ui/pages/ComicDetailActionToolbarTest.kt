@@ -375,16 +375,20 @@ private fun assertReadableLabel(button: SemanticsNode, label: String, viewport: 
     val textNode = textNodes.single()
     assertFullyVisible(textNode, viewport, label)
     val layouts = mutableListOf<TextLayoutResult>()
-    textNode.config
-        .getOrNull(SemanticsActions.GetTextLayoutResult)
-        ?.action
-        ?.invoke(layouts)
+    val getLayout = assertNotNull(textNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action)
+    assertTrue(getLayout(layouts))
     val observed = layouts.single { it.layoutInput.text.text == label }
     // Plain-string BasicText semantics can rebuild using a wider incoming maxWidth.
     // Remeasure at the rendered node width so overflowing glyphs cannot pass unnoticed.
     val input = observed.layoutInput
     val layout =
-        TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection, cacheSize = 0).measure(
+        TextMeasurer(
+            input.fontFamilyResolver,
+            input.defaultLocaleList,
+            input.density,
+            input.layoutDirection,
+            cacheSize = 0,
+        ).measure(
             text = input.text,
             style = input.style,
             overflow = input.overflow,

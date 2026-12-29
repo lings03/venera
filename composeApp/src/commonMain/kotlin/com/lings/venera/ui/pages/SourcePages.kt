@@ -19,13 +19,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,8 +40,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lings.venera.AppContainer
@@ -109,6 +109,7 @@ import com.lings.venera.ui.components.AppDropdownPreference
 import com.lings.venera.ui.components.AppFeedbackEffect
 import com.lings.venera.ui.components.AppInlineAction
 import com.lings.venera.ui.components.AppMenuButton
+import com.lings.venera.ui.components.AppPasswordField
 import com.lings.venera.ui.components.AppTabRow
 import com.lings.venera.ui.components.LoadingState
 import com.lings.venera.ui.components.MessageState
@@ -317,12 +318,10 @@ fun SourceCodeEditorPage(
 
                         else -> {
                             TextField(
-                                value = state.code,
-                                onValueChange = state::edit,
+                                state = state.codeField,
                                 enabled = !state.saving && !state.confirmDiscard,
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                                 label = stringResource(Res.string.javascript),
-                                singleLine = false,
                                 textStyle = MiuixTheme.textStyles.body2.copy(fontFamily = FontFamily.Monospace),
                                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                             )
@@ -351,7 +350,7 @@ fun SourceSettingsPage(
     val accountState = rememberSourceAccountState(container, source)
     val pageVisible = LocalNavigationPageVisible.current
     var savedValues by remember(sourceKey) { mutableStateOf(JsonObject(emptyMap())) }
-    var values by remember(sourceKey) { mutableStateOf(JsonObject(emptyMap())) }
+    var draft by remember(sourceKey) { mutableStateOf(JsonObject(emptyMap())) }
     var message by remember { mutableStateOf<String?>(null) }
     var saving by remember(sourceKey) { mutableStateOf(false) }
     var loading by remember(sourceKey) { mutableStateOf(true) }
@@ -364,6 +363,11 @@ fun SourceSettingsPage(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val definitions = source?.settings.orEmpty().distinctBy { it.key }
+    val textFields =
+        remember(sourceKey, definitions) {
+            definitions.filter { it.isTextSetting() }.associate { it.key to TextFieldState(it.textValue(draft)) }
+        }
+    val values = JsonObject(draft + textFields.mapValues { JsonPrimitive(it.value.text.toString()) })
     val changedDefinitions = changedSourceSettings(definitions, savedValues, values)
     val hasChanges = !loading && loadError == null && changedDefinitions.isNotEmpty()
     val draftsAreValid = changedDefinitions.all { sourceSettingDraftIsValid(it, values) }
@@ -452,7 +456,10 @@ fun SourceSettingsPage(
             when (val result = container.sourceService.sourceSettings(sourceKey)) {
                 is AppResult.Success -> {
                     savedValues = result.value
-                    values = result.value
+                    draft = result.value
+                    definitions.forEach { definition ->
+                        textFields[definition.key]?.setTextAndPlaceCursorAtEnd(definition.textValue(draft))
+                    }
                 }
 
                 is AppResult.Failure -> {
@@ -710,9 +717,10 @@ fun SourceSettingsPage(
                                         SourceSettingsFields(
                                             source = source,
                                             values = values,
+                                            textFields = textFields,
                                             enabled = !saving && !sourceBusy,
                                             onValueChange = { settingKey, value ->
-                                                values = JsonObject(values + (settingKey to value))
+                                                draft = JsonObject(draft + (settingKey to value))
                                             },
                                             onCallback = { definition ->
                                                 sourceOperation {
@@ -744,6 +752,7 @@ fun SourceSettingsPage(
 private fun SourceSettingsFields(
     source: ComicSourceInfo,
     values: JsonObject,
+    textFields: Map<String, TextFieldState>,
     enabled: Boolean,
     onValueChange: (String, JsonElement) -> Unit,
     onCallback: (SourceSettingDefinition) -> Unit,
@@ -794,10 +803,9 @@ private fun SourceSettingsFields(
                     ) {
                         Text(sourceTr(definition.title, source))
                         TextField(
-                            value = (current as? JsonPrimitive)?.contentOrNull.orEmpty(),
-                            onValueChange = { onValueChange(definition.key, JsonPrimitive(it)) },
+                            state = textFields.getValue(definition.key),
                             modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                             enabled = enabled,
                         )
                         if (!sourceSettingDraftIsValid(definition, values)) {
@@ -844,16 +852,19 @@ internal fun changedSourceSettings(
         }
     }
 
+private fun SourceSettingDefinition.isTextSetting(): Boolean =
+    type.lowercase() !in setOf("switch", "boolean", "select", "callback", "button")
+
+private fun SourceSettingDefinition.textValue(values: JsonObject): String =
+    (sourceSettingValue(values, this) as? JsonPrimitive)?.contentOrNull.orEmpty()
+
 internal fun sourceSettingDraftIsValid(
     definition: SourceSettingDefinition,
     values: JsonObject,
 ): Boolean {
-    if (definition.type.lowercase() in setOf("switch", "boolean", "select", "callback", "button")) {
-        return true
-    }
+    if (!definition.isTextSetting()) return true
     val validator = definition.validator?.let { pattern -> runCatching { Regex(pattern) }.getOrNull() }
-    val text = (sourceSettingValue(values, definition) as? JsonPrimitive)?.contentOrNull.orEmpty()
-    return validator?.matches(text) != false
+    return validator?.matches(definition.textValue(values)) != false
 }
 
 @Composable
@@ -872,9 +883,10 @@ fun SourceLoginPage(
             if (accountDefinition?.cookieFields?.isNotEmpty() == true) add(SourceLoginMode.Cookies)
             if (!accountDefinition?.loginWebsite.isNullOrBlank()) add(SourceLoginMode.Web)
         }
-    var account by remember(sourceKey) { mutableStateOf("") }
-    var password by remember(sourceKey) { mutableStateOf("") }
-    val cookieValues = remember(sourceKey) { mutableStateMapOf<String, String>() }
+    val account = remember(sourceKey) { TextFieldState() }
+    val password = remember(sourceKey) { TextFieldState() }
+    val cookieFields = accountDefinition?.cookieFields.orEmpty()
+    val cookieValues = remember(sourceKey, cookieFields) { cookieFields.associateWith { TextFieldState() } }
     var loading by remember { mutableStateOf(false) }
     var webChecking by remember(sourceKey) { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -884,6 +896,11 @@ fun SourceLoginPage(
     val cookieListState = rememberLazyListState()
     val formListState = if (mode == SourceLoginMode.Cookies) cookieListState else passwordListState
     val invalidCookiesMessage = stringResource(Res.string.invalid_cookies)
+    val operationFailed = stringResource(Res.string.operation_failed)
+
+    fun openRegistration(url: String) {
+        if (!container.platformServices.openUrl(url)) message = operationFailed
+    }
 
     fun launchLoginOperation(block: suspend () -> Unit) {
         if (loading || webChecking) return
@@ -962,24 +979,19 @@ fun SourceLoginPage(
                     contentPadding = formPadding,
                     loading = loading,
                     registerWebsite = accountDefinition.registerWebsite,
-                    onRegister = container.platformServices::openUrl,
+                    onRegister = ::openRegistration,
                 ) {
                     TextField(
-                        value = account,
-                        onValueChange = { account = it },
+                        state = account,
                         modifier = Modifier.fillMaxWidth(),
                         label = stringResource(Res.string.username),
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                     )
-                    TextField(
-                        value = password,
-                        onValueChange = { password = it },
+                    AppPasswordField(
+                        state = password,
                         modifier = Modifier.fillMaxWidth(),
                         label = stringResource(Res.string.password),
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
                     TextButton(
                         modifier = Modifier.fillMaxWidth(),
@@ -992,12 +1004,16 @@ fun SourceLoginPage(
                             } else {
                                 stringResource(Res.string.login)
                             },
-                        enabled = account.isNotBlank() && password.isNotBlank() && !loading,
+                        enabled = account.text.isNotBlank() && password.text.isNotBlank() && !loading,
                         onClick = {
                             launchLoginOperation {
                                 when (
                                     val result =
-                                        container.sourceService.login(sourceKey, account, password)
+                                        container.sourceService.login(
+                                            sourceKey,
+                                            account.text.toString(),
+                                            password.text.toString(),
+                                        )
                                 ) {
                                     is AppResult.Success -> onBack()
                                     is AppResult.Failure -> message = result.message
@@ -1014,17 +1030,13 @@ fun SourceLoginPage(
                     contentPadding = formPadding,
                     loading = loading,
                     registerWebsite = accountDefinition.registerWebsite,
-                    onRegister = container.platformServices::openUrl,
+                    onRegister = ::openRegistration,
                 ) {
-                    accountDefinition.cookieFields.forEach { field ->
-                        TextField(
-                            value = cookieValues[field].orEmpty(),
-                            onValueChange = { value -> cookieValues[field] = value },
+                    cookieFields.forEach { field ->
+                        AppPasswordField(
+                            state = cookieValues.getValue(field),
                             modifier = Modifier.fillMaxWidth(),
                             label = field,
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         )
                     }
                     TextButton(
@@ -1038,12 +1050,10 @@ fun SourceLoginPage(
                             } else {
                                 stringResource(Res.string.login)
                             },
-                        enabled =
-                            accountDefinition.cookieFields.all { cookieValues[it].orEmpty().isNotBlank() } &&
-                                !loading,
+                        enabled = !loading && cookieValues.values.all { it.text.isNotBlank() },
                         onClick = {
                             launchLoginOperation {
-                                val values = accountDefinition.cookieFields.map { cookieValues[it].orEmpty() }
+                                val values = cookieFields.map { cookieValues.getValue(it).text.toString() }
                                 when (
                                     val result =
                                         container.sourceService.validateLoginCookies(
@@ -1094,7 +1104,7 @@ private fun LoginForm(
     contentPadding: PaddingValues,
     loading: Boolean,
     registerWebsite: String?,
-    onRegister: (String) -> Boolean,
+    onRegister: (String) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {

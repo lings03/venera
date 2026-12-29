@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import com.lings.venera.core.AppLogger
 import com.lings.venera.data.FollowUpdatesTaskPhase
 import com.lings.venera.data.FollowUpdatesTaskState
 import com.lings.venera.shared.R
@@ -120,11 +121,8 @@ class FollowUpdatesForegroundService : Service() {
         super.onDestroy()
     }
 
-    @SuppressLint("MissingPermission") // areNotificationsEnabled covers denied POST_NOTIFICATIONS.
     private fun render(status: FollowUpdatesTaskState) {
-        if (finished) return
-        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        if (manager.areNotificationsEnabled()) runCatching { manager.notify(NOTIFICATION_ID, notification(status)) }
+        if (!finished) postNotification(NOTIFICATION_ID, status)
     }
 
     private fun finish(status: FollowUpdatesTaskState?, startId: Int? = null) {
@@ -138,13 +136,18 @@ class FollowUpdatesForegroundService : Service() {
         }
     }
 
-    @SuppressLint("MissingPermission") // Result posting is optional and permission-gated below.
     private fun postResult(status: FollowUpdatesTaskState) {
         if (terminalNotified) return
         terminalNotified = true
+        postNotification(RESULT_NOTIFICATION_ID, status)
+    }
+
+    @SuppressLint("MissingPermission") // areNotificationsEnabled covers denied POST_NOTIFICATIONS.
+    private fun postNotification(id: Int, status: FollowUpdatesTaskState) {
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        if (manager.areNotificationsEnabled()) {
-            runCatching { manager.notify(RESULT_NOTIFICATION_ID, notification(status)) }
+        if (!manager.areNotificationsEnabled()) return
+        runCatching { manager.notify(id, notification(status)) }.onFailure { throwable ->
+            AppLogger.warning("FollowUpdates", "Could not post notification", throwable)
         }
     }
 

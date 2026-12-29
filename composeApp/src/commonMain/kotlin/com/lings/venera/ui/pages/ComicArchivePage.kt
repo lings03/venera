@@ -91,7 +91,8 @@ fun ComicArchivePage(
     var selectedRemote by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    var requestedArchives by remember { mutableStateOf(false) }
     var listing by remember { mutableStateOf(false) }
     var listError by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
@@ -105,6 +106,7 @@ fun ComicArchivePage(
 
     fun refresh(showRefreshIndicator: Boolean) {
         if (listing || status.phase != ComicArchivePhase.Idle) return
+        requestedArchives = true
         listing = true
         listError = null
         scope.launch {
@@ -150,7 +152,9 @@ fun ComicArchivePage(
         }
     }
 
-    LaunchedEffect(container) { refresh(showRefreshIndicator = false) }
+    LaunchedEffect(container, selectedTab, status.phase) {
+        if (selectedTab == 1 && !requestedArchives) refresh(showRefreshIndicator = false)
+    }
     LaunchedEffect(localComics) {
         selectedLocal = selectedLocal.intersect(localComics.map { it.key }.toSet())
     }

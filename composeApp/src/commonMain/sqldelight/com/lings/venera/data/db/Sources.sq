@@ -16,6 +16,9 @@ CREATE TABLE source_data (
     FOREIGN KEY (source_key) REFERENCES comic_source(source_key) ON DELETE CASCADE
 );
 
+countComicSources:
+SELECT COUNT(*) FROM comic_source;
+
 selectComicSources:
 SELECT *
 FROM comic_source

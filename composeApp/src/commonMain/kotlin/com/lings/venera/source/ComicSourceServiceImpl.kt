@@ -11,6 +11,7 @@ import com.lings.venera.core.boolean
 import com.lings.venera.core.compareVersionStrings
 import com.lings.venera.core.int
 import com.lings.venera.core.obj
+import com.lings.venera.core.runCleanup
 import com.lings.venera.core.string
 import com.lings.venera.data.SourceStateRepository
 import com.lings.venera.data.StoredComicSource
@@ -124,6 +125,7 @@ private class JvmComicSourceService(
     private val sourceInitTimeout: Duration,
 ) : ComicSourceService {
     private val sourceDirectory = platformServices.paths.dataDirectory / "comic_source"
+
     // Loading incompatible bytecode can hang in native code before the recompile fallback runs.
     private val bytecodeCacheDirectory = platformServices.paths.cacheDirectory / "quickjs_bytecode" / QUICKJS_KT_VERSION
     private val mutex = Mutex()
@@ -2318,7 +2320,7 @@ private class JvmComicSourceService(
             }
             clearLegacySourceData(sourceKey)
         }.onFailure { throwable ->
-            if (fileSystem.exists(temporary)) runCatching { fileSystem.delete(temporary) }
+            throwable.runCleanup { fileSystem.delete(temporary) }
             AppLogger.warning("ComicSource", "Failed to import $sourceKey.data", throwable)
         }
     }
@@ -2331,7 +2333,9 @@ private class JvmComicSourceService(
             fileSystem.write(temporary) { writeUtf8("{}") }
             replaceFile(temporary, file)
         } finally {
-            if (fileSystem.exists(temporary)) runCatching { fileSystem.delete(temporary) }
+            runCatching { fileSystem.delete(temporary) }.onFailure { throwable ->
+                AppLogger.warning("ComicSource", "Could not delete temporary source data", throwable)
+            }
         }
     }
 
@@ -2689,7 +2693,7 @@ private class JvmComicSourceService(
         val targetPath = Paths.get(target.toString())
         runCatching {
             Files.move(sourcePath, targetPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        }.getOrElse {
+        }.onFailure {
             Files.move(sourcePath, targetPath, StandardCopyOption.REPLACE_EXISTING)
         }
     }

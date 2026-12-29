@@ -1492,6 +1492,7 @@ private fun ComicCover(
         AppImage(
             model = comic.cover,
             sourceKey = comic.sourceKey,
+            comicId = comic.id,
             contentDescription = comic.title,
             modifier =
                 Modifier
@@ -1980,8 +1981,16 @@ fun AppImage(
     val container = LocalAppContainer.current
     val logicalSourceKey = sourceKey.orEmpty()
     val virtualImage = isVirtualComicImage(logicalSourceKey, model)
-    val settings by container.settingsStore.settings.collectAsState()
     val needsSourceService = virtualImage || (logicalSourceKey.isNotBlank() && logicalSourceKey != "local")
+    // Ordinary covers and local files have no processing settings to observe.
+    val settings =
+        if (virtualImage || (needsSourceService && comicId != null && chapterId != null)) {
+            container.settingsStore.settings
+                .collectAsState()
+                .value
+        } else {
+            null
+        }
     val imageSourceService = if (needsSourceService) container.sourceService else null
     val sources =
         if (imageSourceService != null) {
@@ -1991,8 +2000,20 @@ fun AppImage(
             emptyList()
         }
     // The definition is a validation dependency only. Original image identity remains the cache key.
-    val collectionDefinitions = if (virtualImage) settings.comicCollections else emptyList()
-    var resolutionRevision by remember(model, sourceKey, comicId, chapterId) { mutableIntStateOf(0) }
+    val collectionDefinitions = if (virtualImage) settings?.comicCollections.orEmpty() else emptyList()
+    val activeScript = settings?.customImageProcessing?.takeIf { settings.enableCustomImageProcessing }
+    var resolutionRevision by remember(
+        model,
+        sourceKey,
+        comicId,
+        chapterId,
+        page,
+        collectionDefinitions,
+        sources,
+        activeScript,
+    ) {
+        mutableIntStateOf(0)
+    }
     val originResult =
         remember(
             imageSourceService,
@@ -2026,13 +2047,7 @@ fun AppImage(
         } else {
             ""
         }
-    val customProcessingScript =
-        if (imageComicId != null && imageChapterId != null) {
-            settings.customImageProcessing
-                .takeIf { settings.enableCustomImageProcessing }
-        } else {
-            null
-        }
+    val customProcessingScript = activeScript.takeIf { imageComicId != null && imageChapterId != null }
     val processingVariant =
         remember(imageComicId, imageChapterId, customProcessingScript) {
             when {
@@ -2042,95 +2057,96 @@ fun AppImage(
             }
         }
     val resolutionKey =
-        remember(imageSourceKey, imageModel, imageComicId, imageChapterId, page, sourceVersion, processingVariant) {
-            listOf(
+        remember(
+            container,
+            imageSourceKey,
+            imageModel,
+            imageComicId,
+            imageChapterId,
+            page,
+            sourceVersion,
+            processingVariant,
+        ) {
+            if (!requiresResolution) return@remember imageModel
+            imageResolutionKey(
+                container.platformServices.paths.cacheDirectory
+                    .toString(),
                 imageSourceKey,
                 imageModel,
-                imageComicId.orEmpty(),
-                imageChapterId.orEmpty(),
-                page.toString(),
+                imageComicId,
+                imageChapterId,
+                page,
                 sourceVersion,
                 processingVariant,
-            ).joinToString(separator = "") { value -> "${value.length}:$value" }
-                .encodeUtf8()
-                .sha256()
-                .hex()
+            )
         }
     var imageLoading by remember(resolutionKey, collectionDefinitions, resolutionRevision) { mutableStateOf(true) }
-    val latestOnLoadingChanged by rememberUpdatedState(onLoadingChanged)
     val latestOnError by rememberUpdatedState(onError)
     var resolvedModel by remember(resolutionKey, collectionDefinitions, originResult, resolutionRevision) {
         mutableStateOf(
             if (originResult is AppResult.Failure) {
                 null
             } else if (requiresResolution) {
-                RESOLVED_IMAGE_MODELS.get(
-                    key = resolutionKey,
-                    nowMillis = Clock.System.now().toEpochMilliseconds(),
-                    isValid = { resolved ->
-                        runCatching { container.fileSystem.exists(resolved.toPath()) }.getOrDefault(false)
-                    },
-                )
+                // Never stat a file on the composition thread for a memory hit. A file evicted
+                // before Coil can open it is resolved again once by handleResolvedImageError.
+                RESOLVED_IMAGE_MODELS.get(resolutionKey, Clock.System.now().toEpochMilliseconds())
             } else {
                 imageModel
             },
         )
     }
-    LaunchedEffect(resolutionKey, imageLoading) {
-        latestOnLoadingChanged?.invoke(imageLoading)
-    }
-    LaunchedEffect(resolutionKey, collectionDefinitions, originResult, resolutionRevision) {
-        if (originResult is AppResult.Failure) {
-            imageLoading = false
-            latestOnError?.invoke(originResult.throwable ?: IllegalStateException(originResult.message))
-            return@LaunchedEffect
-        }
-        if (!requiresResolution) {
-            resolvedModel = imageModel
-            return@LaunchedEffect
-        }
-        if (resolvedModel != null) return@LaunchedEffect
-        val result =
-            if (imageComicId != null && imageChapterId != null) {
-                container.imageRepository.loadReaderImage(
-                    imageSourceKey,
-                    imageModel,
-                    imageComicId,
-                    imageChapterId,
-                    page,
-                )
-            } else {
-                container.imageRepository.loadThumbnail(imageSourceKey, imageModel, comicId)
-            }
-        // This also covers a completed/non-cooperative request before Compose has observed an edit.
-        // Never publish an original cache hit back through a revoked logical collection request.
-        val currentOrigin =
-            if (virtualImage && result is AppResult.Success) {
-                imageSourceService?.resolveImageRequest(logicalSourceKey, model, comicId, chapterId)
-            } else {
-                originResult
-            }
-        val stillValid = !virtualImage || (currentOrigin is AppResult.Success && currentOrigin.value == origin)
-        val loaded = result.getOrNull().takeIf { stillValid }
-        if (loaded != null) {
-            RESOLVED_IMAGE_MODELS.put(
-                key = resolutionKey,
-                value = loaded,
-                nowMillis = Clock.System.now().toEpochMilliseconds(),
-            )
-        }
-        resolvedModel = loaded ?: imageModel.takeUnless { virtualImage }
-        if (loaded == null && virtualImage) {
-            imageLoading = false
-            val failure = (currentOrigin as? AppResult.Failure) ?: (result as? AppResult.Failure)
-            latestOnError?.invoke(
-                failure?.throwable
-                    ?: IllegalStateException(failure?.message ?: "Collection image changed while loading"),
-            )
+    if (onLoadingChanged != null) {
+        val latestOnLoadingChanged by rememberUpdatedState(onLoadingChanged)
+        LaunchedEffect(resolutionKey, imageLoading) {
+            latestOnLoadingChanged(imageLoading)
         }
     }
     val finalModel = resolvedModel
     if (finalModel == null) {
+        LaunchedEffect(resolutionKey, collectionDefinitions, originResult, resolutionRevision) {
+            if (originResult is AppResult.Failure) {
+                imageLoading = false
+                latestOnError?.invoke(originResult.throwable ?: IllegalStateException(originResult.message))
+                return@LaunchedEffect
+            }
+            val result =
+                if (imageComicId != null && imageChapterId != null) {
+                    container.imageRepository.loadReaderImage(
+                        imageSourceKey,
+                        imageModel,
+                        imageComicId,
+                        imageChapterId,
+                        page,
+                    )
+                } else {
+                    container.imageRepository.loadThumbnail(imageSourceKey, imageModel, imageComicId)
+                }
+            // A collection can change before Compose observes the edit, even after a cache hit.
+            val currentOrigin =
+                if (virtualImage && result is AppResult.Success) {
+                    imageSourceService?.resolveImageRequest(logicalSourceKey, model, comicId, chapterId)
+                } else {
+                    originResult
+                }
+            val stillValid = !virtualImage || (currentOrigin is AppResult.Success && currentOrigin.value == origin)
+            val loaded = result.getOrNull().takeIf { stillValid }
+            if (loaded != null) {
+                RESOLVED_IMAGE_MODELS.put(
+                    key = resolutionKey,
+                    value = loaded,
+                    nowMillis = Clock.System.now().toEpochMilliseconds(),
+                )
+            }
+            resolvedModel = loaded ?: imageModel.takeUnless { virtualImage }
+            if (loaded == null && virtualImage) {
+                imageLoading = false
+                val failure = (currentOrigin as? AppResult.Failure) ?: (result as? AppResult.Failure)
+                latestOnError?.invoke(
+                    failure?.throwable
+                        ?: IllegalStateException(failure?.message ?: "Collection image changed while loading"),
+                )
+            }
+        }
         Box(
             modifier =
                 if (showLoadingPlaceholder) {
@@ -2145,15 +2161,15 @@ fun AppImage(
         val cachedPathMissing =
             requiresResolution && finalModel != imageModel &&
                 runCatching { !container.fileSystem.exists(finalModel.toPath()) }.getOrDefault(true)
-        if (cachedPathMissing) {
-            RESOLVED_IMAGE_MODELS.remove(resolutionKey, finalModel)
+        if (cachedPathMissing) RESOLVED_IMAGE_MODELS.remove(resolutionKey, finalModel)
+        if (cachedPathMissing && resolutionRevision == 0) {
             resolvedModel = null
             resolutionRevision++
             imageLoading = true
         } else {
             imageLoading = false
+            latestOnError?.invoke(throwable)
         }
-        onError?.invoke(throwable)
     }
     if (cropRequest == null) {
         AsyncImage(
@@ -2182,6 +2198,22 @@ fun AppImage(
     }
 }
 
+internal fun imageResolutionKey(
+    cacheDirectory: String,
+    sourceKey: String,
+    imageModel: String,
+    comicId: String?,
+    chapterId: String?,
+    page: Int,
+    sourceVersion: String,
+    processingVariant: String,
+): String =
+    listOf(cacheDirectory, sourceKey, imageModel, comicId, chapterId, page.toString(), sourceVersion, processingVariant)
+        .joinToString(separator = "") { value -> if (value == null) "-1:" else "${value.length}:$value" }
+        .encodeUtf8()
+        .sha256()
+        .hex()
+
 internal class ResolvedImageModelCache(
     private val maxSize: Int,
     private val ttlMillis: Long,
@@ -2197,12 +2229,11 @@ internal class ResolvedImageModelCache(
     fun get(
         key: String,
         nowMillis: Long,
-        isValid: (String) -> Boolean,
     ): String? =
         synchronized(lock) {
             val entry = values.remove(key) ?: return@synchronized null
             val age = nowMillis - entry.cachedAtMillis
-            if (age < 0L || age > ttlMillis.coerceAtLeast(0L) || !isValid(entry.value)) {
+            if (age < 0L || age > ttlMillis.coerceAtLeast(0L)) {
                 return@synchronized null
             }
             values[key] = entry
@@ -2231,7 +2262,13 @@ internal class ResolvedImageModelCache(
             if (values[key]?.value == expectedValue) values.remove(key)
         }
     }
+
+    fun clear() {
+        synchronized(lock) { values.clear() }
+    }
 }
+
+internal fun clearResolvedImageModels() = RESOLVED_IMAGE_MODELS.clear()
 
 private val RESOLVED_IMAGE_MODELS =
     ResolvedImageModelCache(

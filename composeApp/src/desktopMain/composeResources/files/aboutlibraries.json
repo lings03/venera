@@ -593,7 +593,7 @@
     },
     {
       "uniqueId": "com.github.oshi:oshi-common",
-      "artifactVersion": "7.9.0",
+      "artifactVersion": "7.9.1",
       "name": "oshi-common",
       "description": "Common API interfaces, abstract base classes, annotations, and utilities shared by all OSHI\n        implementations. No native dependencies (neither JNA nor FFM). JDK 8 compatible.",
       "website": "https://github.com/oshi/oshi/oshi-common",
@@ -619,7 +619,7 @@
     },
     {
       "uniqueId": "com.github.oshi:oshi-core",
-      "artifactVersion": "7.9.0",
+      "artifactVersion": "7.9.1",
       "name": "oshi-core",
       "description": "A JNA-based (native) operating system information library for Java that aims to provide a\n        cross-platform implementation to retrieve system information, such as version, memory, CPU, disk, battery, etc.",
       "website": "https://github.com/oshi/oshi/oshi-core",
@@ -1044,7 +1044,7 @@
     },
     {
       "uniqueId": "io.github.dokar3:quickjs-kt",
-      "artifactVersion": "1.1.4",
+      "artifactVersion": "1.1.5",
       "name": "quickjs-kt",
       "description": "A QuickJS binding for idiomatic Kotlin, with Async/DSL/ES Modules support.",
       "website": "https://github.com/dokar3/quickjs-kt",
@@ -2023,28 +2023,6 @@
       "funding": []
     },
     {
-      "uniqueId": "org.jetbrains.compose.material3:material3-window-size-class",
-      "artifactVersion": "1.13.0",
-      "name": "Compose Material 3 Window Size Class",
-      "description": "Provides window size classes for building responsive UIs",
-      "website": "https://github.com/JetBrains/compose-multiplatform",
-      "developers": [
-        {
-          "name": "Compose Multiplatform Team",
-          "organisationUrl": "https://www.jetbrains.com"
-        }
-      ],
-      "scm": {
-        "connection": "scm:git:https://github.com/JetBrains/compose-multiplatform.git",
-        "developerConnection": "scm:git:https://github.com/JetBrains/compose-multiplatform.git",
-        "url": "https://github.com/JetBrains/compose-multiplatform"
-      },
-      "licenses": [
-        "Apache-2.0"
-      ],
-      "funding": []
-    },
-    {
       "uniqueId": "org.jetbrains.compose.material:material",
       "artifactVersion": "1.8.0",
       "name": "Compose Material Components",
@@ -2907,7 +2885,7 @@
     },
     {
       "uniqueId": "top.yukonga.miuix.kmp:miuix-blur",
-      "artifactVersion": "0.9.5-rc06",
+      "artifactVersion": "0.9.5-rc07",
       "name": "miuix-blur",
       "description": "Blur effect library for Miuix",
       "website": "https://github.com/compose-miuix-ui/miuix",
@@ -2927,7 +2905,7 @@
     },
     {
       "uniqueId": "top.yukonga.miuix.kmp:miuix-core",
-      "artifactVersion": "0.9.5-rc06",
+      "artifactVersion": "0.9.5-rc07",
       "name": "miuix-core",
       "description": "Core utilities for Miuix",
       "website": "https://github.com/compose-miuix-ui/miuix",
@@ -2947,7 +2925,7 @@
     },
     {
       "uniqueId": "top.yukonga.miuix.kmp:miuix-glass",
-      "artifactVersion": "0.9.5-rc06",
+      "artifactVersion": "0.9.5-rc07",
       "name": "miuix-glass",
       "description": "Glass material library for Miuix",
       "website": "https://github.com/compose-miuix-ui/miuix",
@@ -2967,7 +2945,7 @@
     },
     {
       "uniqueId": "top.yukonga.miuix.kmp:miuix-icons-symbol",
-      "artifactVersion": "0.9.5-rc06",
+      "artifactVersion": "0.9.5-rc07",
       "name": "miuix-icons-symbol",
       "description": "Built-in variable symbol icon library for Miuix",
       "website": "https://github.com/compose-miuix-ui/miuix",
@@ -2987,7 +2965,7 @@
     },
     {
       "uniqueId": "top.yukonga.miuix.kmp:miuix-material",
-      "artifactVersion": "0.9.5-rc06",
+      "artifactVersion": "0.9.5-rc07",
       "name": "miuix-material",
       "description": "Material and render primitives for Miuix",
       "website": "https://github.com/compose-miuix-ui/miuix",
@@ -3007,7 +2985,7 @@
     },
     {
       "uniqueId": "top.yukonga.miuix.kmp:miuix-preference",
-      "artifactVersion": "0.9.5-rc06",
+      "artifactVersion": "0.9.5-rc07",
       "name": "miuix-preference",
       "description": "Preference components for Miuix",
       "website": "https://github.com/compose-miuix-ui/miuix",
@@ -3027,7 +3005,7 @@
     },
     {
       "uniqueId": "top.yukonga.miuix.kmp:miuix-squircle",
-      "artifactVersion": "0.9.5-rc06",
+      "artifactVersion": "0.9.5-rc07",
       "name": "miuix-squircle",
       "description": "Squircle corner library for Miuix",
       "website": "https://github.com/compose-miuix-ui/miuix",
@@ -3047,7 +3025,7 @@
     },
     {
       "uniqueId": "top.yukonga.miuix.kmp:miuix-ui",
-      "artifactVersion": "0.9.5-rc06",
+      "artifactVersion": "0.9.5-rc07",
       "name": "miuix-ui",
       "description": "A UI library for Compose Multiplatform",
       "website": "https://github.com/compose-miuix-ui/miuix",

@@ -11,7 +11,10 @@ import com.lings.venera.model.ReadLaterItem
 import com.lings.venera.platform.AppPaths
 import com.lings.venera.platform.PickedFile
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import okio.FileSystem
+import okio.Path
 import okio.Path.Companion.toOkioPath
 import java.nio.file.Files
 import java.sql.DriverManager
@@ -27,6 +30,129 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class ArchiveServiceTest {
+    @Test
+    fun importsPrimeChapterIndexWithoutModifyingLinkedDirectories() =
+        withArchiveLibrary { root, library, service ->
+            val fs = FileSystem.SYSTEM
+            val source = root / "external"
+            for (name in listOf("z", "a", "extra", "invalid", "empty")) {
+                fs.createDirectories(source / name)
+                if (name != "empty") fs.write(source / name / "001.jpg") { writeUtf8(name) }
+            }
+            val index =
+                """
+                {"chapters":{"absent":"Missing","../other":"Ignored","empty":"Empty",
+                  "z":"序章 ： 雨 / 雪","invalid":3,"a":" 番外篇 ","extra":" "}}
+                """.trimIndent()
+            fs.write(source / "venera_chapters.json") { writeUtf8(index) }
+            val comic =
+                assertIs<AppResult.Success<List<LocalComic>>>(
+                    service.importDirectories(source, multiple = false, copyToLibrary = false),
+                ).value.single()
+            assertEquals(listOf("z", "a", "extra", "invalid"), comic.downloadedChapters)
+            assertEquals(comic.downloadedChapters, comic.chapters.keys.toList())
+            assertEquals(
+                Json.parseToJsonElement("""{"z":"序章 ： 雨 / 雪","a":"番外篇","extra":"extra","invalid":"invalid"}"""),
+                comic.chapters,
+            )
+            assertEquals(source / "z" / "001.jpg", library.cover(comic))
+            assertEquals(source / "a" / "001.jpg", library.pages(comic, "a").single())
+            val bytes = assertIs<AppResult.Success<ByteArray>>(service.exportComicMigration(listOf(comic))).value
+            ZipInputStream(bytes.inputStream()).use { zip ->
+                val indexes =
+                    buildList {
+                        while (true) {
+                            val name = zip.nextEntry?.name ?: break
+                            if (name.endsWith("/venera_chapters.json")) add(zip.readBytes().decodeToString())
+                        }
+                    }
+                assertEquals(listOf(index), indexes)
+            }
+            assertEquals(index, fs.read(source / "venera_chapters.json") { readUtf8() })
+            assertFalse(fs.exists(source / "cover.jpg"))
+        }
+
+    @Test
+    fun scansOnlyRealChaptersWhenTheIndexIsDamagedOrOversized() =
+        withArchiveLibrary { _, library, service ->
+            val fs = FileSystem.SYSTEM
+            val index = """{"chapters":{"z":"序章"}}"""
+            for ((name, content) in listOf("OK" to index, "Broken" to "{", "Huge" to index + " ".repeat(2_097_152))) {
+                val source = library.rootDirectory / name
+                for (chapter in listOf("a", "z")) {
+                    fs.createDirectories(source / chapter)
+                    fs.write(source / chapter / "001.jpg") { writeUtf8(chapter) }
+                }
+                fs.write(source / "venera_chapters.json") { writeUtf8(content) }
+            }
+            val comics =
+                assertIs<AppResult.Success<List<LocalComic>>>(service.scanLocalLibrary()).value.associateBy { it.title }
+            assertEquals(listOf("z", "a"), comics.getValue("OK").downloadedChapters)
+            assertEquals("z", fs.read(library.cover(comics.getValue("OK"))) { readUtf8() })
+            for (name in listOf("Broken", "Huge")) {
+                assertEquals(listOf("a", "z"), comics.getValue(name).downloadedChapters)
+                assertEquals(Json.parseToJsonElement("""{"a":"a","z":"z"}"""), comics.getValue(name).chapters)
+            }
+        }
+
+    @Test
+    fun archiveIndexUsesOriginalFoldersBeforeRenumberingAndRespectsExplicitChapterRanges() =
+        withArchiveLibrary { root, library, service ->
+            val fs = FileSystem.SYSTEM
+
+            suspend fun importBook(name: String, metadata: String? = null): LocalComic {
+                val archive = root / name
+                fs.write(archive) {
+                    ZipOutputStream(outputStream()).use { zip ->
+                        fun entry(path: String, text: String) {
+                            zip.putNextEntry(ZipEntry(path))
+                            zip.write(text.encodeToByteArray())
+                            zip.closeEntry()
+                        }
+                        entry(".DS_Store", "")
+                        entry("__MACOSX/Book/._001.png", "")
+                        entry("Book/LICENSE", "Book description")
+                        entry("Book/a/._001.png", "Finder metadata")
+                        entry("Book/a/001.png", "a")
+                        entry("Book/z/001.png", "z")
+                        entry("Book/m/001.png", "m")
+                        entry("Book/venera_chapters.json", """{"chapters":{"z":"番外","ghost":"缺失","a":"终章"}}""")
+                        if (metadata != null) entry("Book/metadata.json", metadata)
+                    }
+                }
+                return assertIs<AppResult.Success<List<LocalComic>>>(
+                    service.importComics(listOf(PickedFile(name, archive))),
+                ).value.single()
+            }
+            val comic = importBook("Indexed.cbz")
+            assertEquals(listOf("0", "1", "2"), comic.downloadedChapters)
+            assertEquals(Json.parseToJsonElement("""{"0":"番外","1":"终章","2":"m"}"""), comic.chapters)
+            assertEquals("z", fs.read(library.cover(comic)) { readUtf8() })
+            val pages = comic.downloadedChapters.map { id -> fs.read(library.pages(comic, id).single()) { readUtf8() } }
+            assertEquals(listOf("z", "a", "m"), pages)
+            val custom =
+                importBook(
+                    "Custom.zip",
+                    """{"title":"Book","chapters":[{"title":"Custom","start":1,"end":3}]}""",
+                )
+            assertEquals(Json.parseToJsonElement("""{"0":"Custom"}"""), custom.chapters)
+            assertEquals(3, library.pages(custom, "0").size)
+        }
+
+    private fun withArchiveLibrary(block: suspend (Path, LocalLibrary, ArchiveService) -> Unit) =
+        runBlocking {
+            val root = Files.createTempDirectory("venera-index-test").toFile().toOkioPath()
+            val fs = FileSystem.SYSTEM
+            val library = LocalLibrary(fs, AppPaths(dataDirectory = root / "app", cacheDirectory = root / "cache"))
+            val database = AppDatabase(JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, schema = VeneraDatabase.Schema))
+            try {
+                block(root, library, createArchiveService(fs, library, database.localComics))
+            } finally {
+                database.close()
+                fs.deleteRecursively(root)
+            }
+        }
+
     @Test
     fun importsComicDirectoriesAndEhViewerDownloads() =
         runBlocking {
@@ -414,9 +540,11 @@ class ArchiveServiceTest {
             val paths = AppPaths(dataDirectory = root, cacheDirectory = root / "cache")
             val localLibrary = LocalLibrary(fileSystem, paths)
             val comicDirectory = localLibrary.rootDirectory / "Migrated Comic"
-            fileSystem.createDirectories(comicDirectory / "chapter-1")
+            for (chapter in listOf("chapter-1", "special_2", "incomplete")) {
+                fileSystem.createDirectories(comicDirectory / chapter)
+                fileSystem.write(comicDirectory / chapter / "00001.jpg") { write(byteArrayOf(4, 5, 6)) }
+            }
             fileSystem.write(comicDirectory / "cover.jpg") { write(byteArrayOf(1, 2, 3)) }
-            fileSystem.write(comicDirectory / "chapter-1" / "00001.jpg") { write(byteArrayOf(4, 5, 6)) }
             val database =
                 AppDatabase(
                     JdbcSqliteDriver(
@@ -434,17 +562,18 @@ class ArchiveServiceTest {
                         tags = listOf("tag"),
                         directory = comicDirectory.toString(),
                         chapters =
-                            kotlinx.serialization.json.JsonObject(
-                                mapOf("chapter-1" to kotlinx.serialization.json.JsonPrimitive("Chapter 1")),
-                            ),
+                            Json.parseToJsonElement(
+                                """{"卷一":{"special/2":"番外","chapter-1":"Chapter 1","incomplete":"草稿","gone":"缺失"}}""",
+                            ) as JsonObject,
                         cover = "cover.jpg",
                         comicType = 42,
-                        downloadedChapters = listOf("chapter-1"),
+                        downloadedChapters = listOf("chapter-1", "special/2", "gone"),
                         createdAt = 123,
                     )
                 database.localComics.put(comic)
                 val service = createArchiveService(fileSystem, localLibrary, database.localComics)
                 val bytes = assertIs<AppResult.Success<ByteArray>>(service.exportComicMigration(listOf(comic))).value
+                assertFalse(fileSystem.exists(comicDirectory / "venera_chapters.json"))
                 val migrationFile = root / "migration.venera-comics"
                 fileSystem.write(migrationFile) { write(bytes) }
                 database.localComics.remove(comic.comicId, comic.sourceKey)
@@ -460,9 +589,15 @@ class ArchiveServiceTest {
                 val restored = database.localComics.get("remote-comic", "test-source")!!
                 assertEquals("Artist", restored.subtitle)
                 assertEquals(42, restored.comicType)
-                assertEquals(listOf("chapter-1"), restored.downloadedChapters)
+                assertEquals(comic.chapters, restored.chapters)
+                assertEquals(comic.downloadedChapters, restored.downloadedChapters)
                 assertTrue(fileSystem.exists(localLibrary.cover(restored)))
                 assertEquals(1, localLibrary.pages(restored, "chapter-1").size)
+                val index = localLibrary.comicDirectory(restored) / "venera_chapters.json"
+                assertEquals(
+                    """{"chapters":{"special_2":"番外","chapter-1":"Chapter 1"}}""",
+                    fileSystem.read(index) { readUtf8() },
+                )
             } finally {
                 database.close()
                 fileSystem.deleteRecursively(root)

@@ -117,6 +117,11 @@ kotlin {
     }
 }
 
+tasks.named<Test>("desktopTest") {
+    // Skiko and SQLite JDBC load native libraries from the test classpath.
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+}
+
 val androidLibrariesFile = file("src/androidMain/composeResources/files/aboutlibraries.json")
 val desktopLibrariesFile = file("src/desktopMain/composeResources/files/aboutlibraries.json")
 
@@ -131,6 +136,12 @@ aboutLibraries {
             prettyPrint = false
         }
     }
+}
+
+// OpenSourceLicensesPage reads the checked-in Compose resource. The plugin also tries to
+// generate an unused res/raw copy for androidMain, which has no resolvable classpath.
+tasks.withType<AboutLibrariesTask>().configureEach {
+    if (name == "prepareLibraryDefinitionsAndroidMain") enabled = false
 }
 
 // The KMP Android target is named androidMain, while its resolvable dependency variant is android.

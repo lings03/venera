@@ -10,12 +10,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import okio.FileSystem
+import okio.IOException
 import okio.Path
 import kotlin.time.Clock
 
@@ -28,8 +30,8 @@ class SettingsStore(
     private val tempFile = dataDirectory / "appdata.json.tmp"
     private val backupFile = dataDirectory / "appdata.json.bak"
 
-    private var rawRoot = JsonObject(emptyMap())
-    private var rawSettings = JsonObject(emptyMap())
+    private var extraRoot = JsonObject(emptyMap())
+    private var preservedSettings = JsonObject(emptyMap())
 
     private val mutableSettings = MutableStateFlow(AppSettings())
     val settings: StateFlow<AppSettings> = mutableSettings.asStateFlow()
@@ -52,32 +54,24 @@ class SettingsStore(
         withContext(Dispatchers.Default) {
             mutex.withLock {
                 fileSystem.createDirectories(dataDirectory)
-                if (!fileSystem.exists(file)) {
-                    if (fileSystem.exists(backupFile) && loadFrom(backupFile)) {
-                        ensureDeviceId()
-                        restorePrimarySafely()
-                        return@withLock
-                    }
-                    resetToDefaults()
-                    ensureDeviceId()
-                    saveLocked()
+                if (fileSystem.exists(file) && loadFrom(file)) {
+                    if (ensureDeviceId()) saveLocked()
                     return@withLock
                 }
-
-                if (!loadFrom(file)) {
-                    val restored = fileSystem.exists(backupFile) && loadFrom(backupFile)
-                    if (restored) {
-                        AppLogger.warning("SettingsStore", "Recovered appdata.json from its backup")
-                        ensureDeviceId()
-                        restorePrimarySafely()
-                        return@withLock
-                    } else {
-                        resetToDefaults()
-                        AppLogger.error("SettingsStore", "Failed to load appdata.json; defaults are used")
+                if (fileSystem.exists(backupFile) && loadFrom(backupFile)) {
+                    AppLogger.warning("SettingsStore", "Recovered appdata.json from its backup")
+                    ensureDeviceId()
+                    runCatching { saveLocked(recovering = true) }.onFailure { throwable ->
+                        AppLogger.warning("SettingsStore", "Could not restore the primary settings file", throwable)
                     }
+                    return@withLock
                 }
-
-                if (ensureDeviceId()) saveLocked()
+                saveLocked(
+                    updatedSettings = AppSettings().withDeviceId(),
+                    updatedSearchHistory = emptyList(),
+                    updatedExtraRoot = JsonObject(emptyMap()),
+                    updatedPreserved = JsonObject(emptyMap()),
+                )
             }
         }
 
@@ -89,8 +83,8 @@ class SettingsStore(
                 saveLocked(
                     updatedSettings = snapshot.settings.withDeviceId(),
                     updatedSearchHistory = snapshot.searchHistory,
-                    updatedRawRoot = snapshot.root,
-                    updatedRawSettings = snapshot.rawSettings,
+                    updatedExtraRoot = snapshot.extraRoot,
+                    updatedPreserved = snapshot.preserved,
                 )
                 true
             }
@@ -99,7 +93,7 @@ class SettingsStore(
     suspend fun syncSnapshot(): JsonObject =
         withContext(Dispatchers.Default) {
             mutex.withLock {
-                SyncExclusions.snapshot(mutableSettings.value, mutableSearchHistory.value)
+                SyncExclusions.snapshot(mutableSettings.value, mutableSearchHistory.value, preservedSettings.keys)
             }
         }
 
@@ -108,7 +102,9 @@ class SettingsStore(
             mutex.withLock {
                 val remoteSettings = snapshot["settings"] as? JsonObject ?: JsonObject(emptyMap())
                 val current = mutableSettings.value
-                val excluded = SyncExclusions.excludedFields(current.disableSyncFields)
+                // A value written by a newer client is absent from our outgoing
+                // snapshot. Keep it out of remote updates and rollback as well.
+                val excluded = SyncExclusions.excludedFields(current.disableSyncFields) + preservedSettings.keys
                 val archiveFields = setOf("backupWebdav", "backupWebdavPath")
                 val accepted =
                     remoteSettings
@@ -117,13 +113,14 @@ class SettingsStore(
                         }.toMutableMap()
                 val modernFollowFields =
                     setOf("followUpdatesFolders", "followUpdatesAllFolders", "followUpdatesIntervalHours")
-                if ("followUpdatesFolder" in accepted && modernFollowFields.none(remoteSettings::containsKey)) {
+                val legacyFolder = accepted["followUpdatesFolder"] as? JsonPrimitive
+                if (
+                    (legacyFolder === JsonNull || legacyFolder?.isString == true) &&
+                    modernFollowFields.none(remoteSettings::containsKey)
+                ) {
                     // Old clients know only the scalar scope. Its explicit presence replaces a
                     // previous multi-folder selection; omission is not a request to disable it.
-                    val folder =
-                        (accepted["followUpdatesFolder"] as? JsonPrimitive)
-                            ?.contentOrNull
-                            ?.takeIf(String::isNotBlank)
+                    val folder = legacyFolder.contentOrNull?.takeIf(String::isNotBlank)
                     if ("followUpdatesFolders" !in excluded) {
                         accepted["followUpdatesFolders"] = JsonArray(listOfNotNull(folder).map(::JsonPrimitive))
                     }
@@ -131,27 +128,26 @@ class SettingsStore(
                         accepted["followUpdatesAllFolders"] = JsonPrimitive(false)
                     }
                 }
-                val localJson = AppJson.encodeToJsonElement(AppSettings.serializer(), current).jsonObject
                 val updatedSettings =
-                    AppJson
-                        .decodeFromJsonElement(
-                            AppSettings.serializer(),
-                            JsonObject(localJson + accepted),
-                        ).normalized()
+                    if (accepted.isEmpty()) current else SettingsCodec.decode(JsonObject(accepted), current).settings
                 val updatedSearchHistory =
                     SyncExclusions.incomingSearchHistory(
                         snapshot,
                         mutableSearchHistory.value,
                         current.disableSyncFields,
                     )
-                saveLocked(updatedSettings, updatedSearchHistory)
+                if (updatedSettings != current || updatedSearchHistory != mutableSearchHistory.value) {
+                    saveLocked(updatedSettings, updatedSearchHistory)
+                }
             }
         }
 
     suspend fun update(transform: (AppSettings) -> AppSettings) =
         withContext(Dispatchers.Default) {
             mutex.withLock {
-                saveLocked(updatedSettings = transform(mutableSettings.value).normalized())
+                val current = mutableSettings.value
+                val updated = transform(current)
+                if (updated != current) saveLocked(updatedSettings = updated.normalized())
             }
         }
 
@@ -170,7 +166,7 @@ class SettingsStore(
                     options = if (sourceKey.isNullOrBlank()) emptyList() else options,
                     time = Clock.System.now().toEpochMilliseconds(),
                 )
-            saveLocked(updatedSearchHistory = SearchHistoryCodec.add(mutableSearchHistory.value, entry))
+            saveHistoryLocked(SearchHistoryCodec.add(mutableSearchHistory.value, entry))
         }
     }
 
@@ -178,23 +174,21 @@ class SettingsStore(
     suspend fun removeSearchHistory(keyword: String) =
         withContext(Dispatchers.Default) {
             mutex.withLock {
-                saveLocked(updatedSearchHistory = mutableSearchHistory.value.filterNot { it.keyword == keyword })
+                saveHistoryLocked(mutableSearchHistory.value.filterNot { it.keyword == keyword })
             }
         }
 
     suspend fun removeSearchHistoryEntry(entry: SearchHistoryEntry) =
         withContext(Dispatchers.Default) {
             mutex.withLock {
-                saveLocked(
-                    updatedSearchHistory = mutableSearchHistory.value.filterNot { it.identity == entry.identity },
-                )
+                saveHistoryLocked(mutableSearchHistory.value.filterNot { it.identity == entry.identity })
             }
         }
 
     suspend fun clearSearchHistory() =
         withContext(Dispatchers.Default) {
             mutex.withLock {
-                saveLocked(updatedSearchHistory = emptyList())
+                saveHistoryLocked(emptyList())
             }
         }
 
@@ -203,11 +197,16 @@ class SettingsStore(
             mutex.withLock { saveLocked() }
         }
 
+    private fun saveHistoryLocked(entries: List<SearchHistoryEntry>) {
+        if (entries != mutableSearchHistory.value) saveLocked(updatedSearchHistory = entries)
+    }
+
     private fun saveLocked(
         updatedSettings: AppSettings = mutableSettings.value,
         updatedSearchHistory: List<SearchHistoryEntry> = mutableSearchHistory.value,
-        updatedRawRoot: JsonObject = rawRoot,
-        updatedRawSettings: JsonObject = rawSettings,
+        updatedExtraRoot: JsonObject = extraRoot,
+        updatedPreserved: JsonObject = preservedSettings,
+        recovering: Boolean = false,
     ) {
         fileSystem.createDirectories(dataDirectory)
         val encodedSettings =
@@ -216,10 +215,13 @@ class SettingsStore(
                     AppSettings.serializer(),
                     updatedSettings,
                 ).jsonObject
-        val mergedSettings = JsonObject(updatedRawSettings + encodedSettings)
+        // Only carry forward unsupported keys. Merging all previous values would resurrect
+        // nullable settings omitted by the encoder when the user clears them.
+        val preserved = SettingsCodec.retain(updatedPreserved, encodedSettings)
+        val mergedSettings = if (preserved.isEmpty()) encodedSettings else JsonObject(encodedSettings + preserved)
         val root =
             buildJsonObject {
-                updatedRawRoot.forEach { (key, value) -> put(key, value) }
+                updatedExtraRoot.forEach { (key, value) -> put(key, value) }
                 put("settings", mergedSettings)
                 put(SearchHistoryCodec.LEGACY_KEY, SearchHistoryCodec.legacyArray(updatedSearchHistory))
                 put(SearchHistoryCodec.ENTRIES_KEY, SearchHistoryCodec.entriesArray(updatedSearchHistory))
@@ -227,46 +229,16 @@ class SettingsStore(
         fileSystem.write(tempFile) {
             writeUtf8(AppJson.encodeToString(JsonObject.serializer(), root))
         }
-        replaceFileSafely(fileSystem, tempFile, file, backupFile)
-        rawRoot = root
-        rawSettings = mergedSettings
+        if (recovering) {
+            replaceRecoveredFileSafely(fileSystem, tempFile, file)
+        } else {
+            replaceFileSafely(fileSystem, tempFile, file, backupFile)
+        }
+        extraRoot = updatedExtraRoot
+        preservedSettings = preserved
         // Publish only durable values. Consumers must never react to a change that failed to save.
         mutableSettings.value = updatedSettings
         publishHistory(updatedSearchHistory)
-    }
-
-    private fun restorePrimarySafely() {
-        runCatching {
-            val encodedSettings =
-                AppJson
-                    .encodeToJsonElement(
-                        AppSettings.serializer(),
-                        mutableSettings.value,
-                    ).jsonObject
-            val mergedSettings = JsonObject(rawSettings + encodedSettings)
-            val root =
-                buildJsonObject {
-                    rawRoot.forEach { (key, value) -> put(key, value) }
-                    put("settings", mergedSettings)
-                    put(SearchHistoryCodec.LEGACY_KEY, SearchHistoryCodec.legacyArray(mutableSearchHistory.value))
-                    put(SearchHistoryCodec.ENTRIES_KEY, SearchHistoryCodec.entriesArray(mutableSearchHistory.value))
-                }
-            fileSystem.write(tempFile) {
-                writeUtf8(AppJson.encodeToString(JsonObject.serializer(), root))
-            }
-            replaceRecoveredFileSafely(fileSystem, tempFile, file)
-            rawRoot = root
-            rawSettings = mergedSettings
-        }.onFailure { throwable ->
-            AppLogger.warning("SettingsStore", "Could not restore the primary settings file", throwable)
-        }
-    }
-
-    private fun resetToDefaults() {
-        rawRoot = JsonObject(emptyMap())
-        rawSettings = JsonObject(emptyMap())
-        mutableSettings.value = AppSettings()
-        publishHistory(emptyList())
     }
 
     private fun ensureDeviceId(): Boolean {
@@ -276,38 +248,33 @@ class SettingsStore(
     }
 
     private fun loadFrom(path: Path): Boolean {
-        val snapshot = readFrom(path) ?: return false
-        rawRoot = snapshot.root
-        rawSettings = snapshot.rawSettings
+        val snapshot = readFrom(path, preserveInvalid = true) ?: return false
+        extraRoot = snapshot.extraRoot
+        preservedSettings = snapshot.preserved
         mutableSettings.value = snapshot.settings
         publishHistory(snapshot.searchHistory)
         return true
     }
 
-    private fun readFrom(path: Path): StoredSettings? =
-        runCatching {
-            val root = AppJson.parseToJsonElement(fileSystem.read(path) { readUtf8() }).jsonObject
-            val settingsObject = root["settings"]?.jsonObject ?: JsonObject(emptyMap())
-            val initialPage = settingsObject["initialPage"] as? JsonPrimitive
-            val compatibleSettingsObject =
-                if (initialPage != null && !initialPage.isString) {
-                    JsonObject(settingsObject + ("initialPage" to JsonPrimitive(initialPage.content)))
-                } else {
-                    settingsObject
+    private fun readFrom(path: Path, preserveInvalid: Boolean = false): StoredSettings? =
+        readSettingsFile(fileSystem, path, preserveInvalid) { text ->
+            val root = SettingsCodec.parseDocument(text)
+            val decoded = SettingsCodec.decode(root["settings"] as? JsonObject ?: JsonObject(emptyMap()))
+            val extraRoot =
+                root.filterKeys { key ->
+                    key != "settings" && key != SearchHistoryCodec.LEGACY_KEY && key != SearchHistoryCodec.ENTRIES_KEY
                 }
-            val loadedSettings =
-                AppJson
-                    .decodeFromJsonElement(AppSettings.serializer(), compatibleSettingsObject)
-                    .normalized()
-            val loadedHistory = SearchHistoryCodec.read(root).orEmpty()
-            StoredSettings(root, settingsObject, loadedSettings, loadedHistory)
-        }.onFailure { throwable ->
-            AppLogger.warning("SettingsStore", "Failed to load ${path.name}", throwable)
-        }.getOrNull()
+            StoredSettings(
+                JsonObject(extraRoot),
+                decoded.preserved,
+                decoded.settings,
+                SearchHistoryCodec.read(root).orEmpty(),
+            )
+        }
 
     private data class StoredSettings(
-        val root: JsonObject,
-        val rawSettings: JsonObject,
+        val extraRoot: JsonObject,
+        val preserved: JsonObject,
         val settings: AppSettings,
         val searchHistory: List<SearchHistoryEntry>,
     )
@@ -353,7 +320,8 @@ class ImplicitDataStore(
         withContext(Dispatchers.Default) {
             mutex.withLock {
                 if (!fileSystem.exists(path)) return@withLock false
-                val imported = readFrom(path) ?: return@withLock false
+                val imported =
+                    readSettingsFile(fileSystem, path, false, SettingsCodec::parseObject) ?: return@withLock false
                 saveLocked(imported)
                 true
             }
@@ -362,6 +330,7 @@ class ImplicitDataStore(
     suspend fun put(key: String, value: JsonPrimitive?) =
         withContext(Dispatchers.Default) {
             mutex.withLock {
+                if (mutableData.value[key] == value) return@withLock
                 val updatedData =
                     JsonObject(
                         if (value == null) {
@@ -389,16 +358,36 @@ class ImplicitDataStore(
     }
 
     private fun loadFrom(path: Path): Boolean {
-        mutableData.value = readFrom(path) ?: return false
+        mutableData.value = readSettingsFile(fileSystem, path, true, SettingsCodec::parseObject) ?: return false
         return true
     }
+}
 
-    private fun readFrom(path: Path): JsonObject? =
-        runCatching {
-            AppJson.parseToJsonElement(fileSystem.read(path) { readUtf8() }).jsonObject
-        }.onFailure { throwable ->
-            AppLogger.warning("ImplicitDataStore", "Failed to load ${path.name}", throwable)
-        }.getOrNull()
+private fun <T> readSettingsFile(
+    fileSystem: FileSystem,
+    path: Path,
+    preserveInvalid: Boolean,
+    decode: (String) -> T,
+): T? {
+    val text =
+        try {
+            fileSystem.read(path) { readUtf8() }
+        } catch (error: IOException) {
+            // A locked or temporarily unreadable primary must not be replaced with defaults.
+            if (preserveInvalid) throw error
+            return null
+        }
+    return try {
+        decode(text)
+    } catch (_: IllegalArgumentException) {
+        // Do not log parsing exceptions. Their messages may include credentials from the input.
+        if (preserveInvalid) {
+            val saved = requireNotNull(path.parent) / "${path.name}.corrupt-${randomUuid()}"
+            fileSystem.atomicMove(path, saved)
+            AppLogger.warning("SettingsStore", "Preserved invalid settings in ${saved.name}")
+        }
+        null
+    }
 }
 
 internal fun replaceFileSafely(

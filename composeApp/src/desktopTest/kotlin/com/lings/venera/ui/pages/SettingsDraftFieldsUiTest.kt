@@ -45,12 +45,32 @@ import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
-/** Editing a settings field after saving it once must act on the new text, not the first saved value. */
+/** Exercises validation and saving against the text currently displayed by the settings fields. */
 class SettingsDraftFieldsUiTest {
+    @Test
+    fun pinFieldsFilterPastedTextAndRequireMatchingDigits() =
+        runBlocking {
+            withPageScene({ container -> AppLockPage(container, onBack = {}) }) { scene, container ->
+                val fields = scene.passwordFields()
+                assertEquals(2, fields.size)
+                val pin = assertNotNull(fields[0].config[SemanticsActions.SetText].action)
+                val confirm = assertNotNull(fields[1].config[SemanticsActions.SetText].action)
+                assertTrue(pin(AnnotatedString("12 34-567890123")))
+                assertTrue(confirm(AnnotatedString("1234")))
+                scene.advanceFrames(3)
+                assertFalse(scene.buttonEnabled("Set PIN and enable"))
+                assertTrue(confirm(AnnotatedString("123456789012")))
+                scene.clickButton("Set PIN and enable")
+                scene.await("PIN saved") { container.settingsStore.settings.value.authorizationRequired }
+                assertTrue(container.authStore.verifyPin("123456789012"))
+            }
+        }
+
     @Test
     fun webDavTestConnectionUsesTheAddressEditedAfterAFailedAttempt() =
         runBlocking {
@@ -201,6 +221,11 @@ private class PageScene(
 
     private fun nodes(): List<SemanticsNode> =
         scene.semanticsOwners.flatMap { it.unmergedRootSemanticsNode.descendants() }
+
+    fun passwordFields(): List<SemanticsNode> =
+        nodes()
+            .filter { it.config.getOrNull(SemanticsProperties.Password) != null }
+            .sortedBy { it.boundsInRoot.top }
 
     private fun topField(): SemanticsNode =
         nodes()

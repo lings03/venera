@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -19,8 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.lings.venera.AppContainer
 import com.lings.venera.core.AppLogger
@@ -46,6 +45,7 @@ import com.lings.venera.i18n.localizedString
 import com.lings.venera.platform.AuthenticationResult
 import com.lings.venera.ui.components.AppConfirmDialog
 import com.lings.venera.ui.components.AppFeedbackEffect
+import com.lings.venera.ui.components.AppPasswordField
 import com.lings.venera.ui.components.PageScaffold
 import com.lings.venera.ui.components.SettingsInputCard
 import com.lings.venera.ui.vector
@@ -57,7 +57,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -71,8 +70,8 @@ fun AppLockPage(
 ) {
     val settings by container.settingsStore.settings.collectAsState()
     var hasPin by remember { mutableStateOf(container.authStore.hasPin) }
-    var pin by remember { mutableStateOf("") }
-    var confirmation by remember { mutableStateOf("") }
+    val pin = remember { TextFieldState() }
+    val confirmation = remember { TextFieldState() }
     var message by remember { mutableStateOf<String?>(null) }
     var confirmDisable by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -159,17 +158,17 @@ fun AppLockPage(
                                 .padding(bottom = 4.dp),
                         endActions = {
                             IconButton(
-                                enabled = pin.length >= 4 && pin == confirmation && !busy,
+                                enabled = pin.text.length >= 4 && pin.text.contentEquals(confirmation.text) && !busy,
                                 onClick = {
                                     if (busy) return@IconButton
                                     busy = true
                                     scope.launch {
                                         try {
-                                            container.authStore.setPin(pin)
+                                            container.authStore.setPin(pin.text.toString())
                                             container.settingsStore.update { it.copy(authorizationRequired = true) }
                                             hasPin = true
-                                            pin = ""
-                                            confirmation = ""
+                                            pin.clearText()
+                                            confirmation.clearText()
                                             message = lockEnabledMessage
                                         } catch (throwable: Throwable) {
                                             currentCoroutineContext().ensureActive()
@@ -189,23 +188,17 @@ fun AppLockPage(
                             }
                         },
                     ) {
-                        TextField(
-                            value = pin,
-                            onValueChange = { value -> pin = value.filter(Char::isDigit).take(12) },
+                        AppPasswordField(
+                            state = pin,
                             modifier = Modifier.fillMaxWidth(),
                             label = localizedString(if (hasPin) "New PIN" else "PIN"),
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            isPin = true,
                         )
-                        TextField(
-                            value = confirmation,
-                            onValueChange = { value -> confirmation = value.filter(Char::isDigit).take(12) },
+                        AppPasswordField(
+                            state = confirmation,
                             modifier = Modifier.fillMaxWidth(),
                             label = stringResource(Res.string.confirm_pin),
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            isPin = true,
                         )
                     }
                 }

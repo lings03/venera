@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import okio.FileSystem
 import kotlin.io.encoding.Base64
@@ -189,7 +189,9 @@ class ComicArchiveService(
                 }.onFailure { error ->
                     errors += "${file.name}: ${error.message ?: error::class.simpleName}"
                 }
-                runCatching { if (fileSystem.exists(temporary)) fileSystem.delete(temporary) }
+                runCatching { fileSystem.delete(temporary) }.onFailure { throwable ->
+                    AppLogger.warning("ComicArchive", "Could not delete temporary archive", throwable)
+                }
             }
             ArchiveBatchResult(succeeded, 0, errors.size, errors)
         }
@@ -302,7 +304,7 @@ class ComicArchiveService(
         val date =
             Clock.System
                 .now()
-                .toLocalDateTime(TimeZone.currentSystemDefault())
+                .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
                 .date
         val title =
             comic.title

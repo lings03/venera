@@ -35,6 +35,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.lings.venera.core.AppLogger
+import com.lings.venera.core.runCleanup
 import com.lings.venera.data.FollowUpdatesTaskState
 import com.lings.venera.data.VeneraDatabaseSchema
 import kotlinx.coroutines.Dispatchers
@@ -393,7 +394,7 @@ class AndroidPlatformServices(
                 resolver.openOutputStream(document)?.use { it.write(bytes) }
                     ?: error("Could not open the image for writing")
             } catch (throwable: Throwable) {
-                runCatching { DocumentsContract.deleteDocument(resolver, document) }
+                throwable.runCleanup { DocumentsContract.deleteDocument(resolver, document) }
                 throw throwable
             }
             val name = runCatching { queryDisplayName(appContext, document) }.getOrNull() ?: suggestedName
@@ -467,7 +468,7 @@ class AndroidPlatformServices(
                     ?: error("The selected document could not be opened for writing")
                 uri.toString()
             }.onFailure { throwable ->
-                runCatching { appContext.contentResolver.delete(uri, null, null) }
+                throwable.runCleanup { appContext.contentResolver.delete(uri, null, null) }
                 AppLogger.warning("Export", "Could not save the selected document", throwable)
             }.getOrNull()
         }
@@ -893,7 +894,7 @@ class AndroidPlatformServices(
                 mimeType = appContext.contentResolver.getType(uri),
             )
         }.onFailure { throwable ->
-            target?.let { path -> runCatching { if (fileSystem.exists(path)) fileSystem.delete(path) } }
+            target?.let { path -> throwable.runCleanup { fileSystem.delete(path) } }
             AppLogger.warning("AndroidStorage", "Could not copy a selected document", throwable)
         }.getOrNull()
     }
@@ -913,7 +914,7 @@ class AndroidPlatformServices(
             target
         }.onFailure { throwable ->
             destination?.let { path ->
-                runCatching { if (fileSystem.exists(path)) fileSystem.deleteRecursively(path) }
+                throwable.runCleanup { if (fileSystem.exists(path)) fileSystem.deleteRecursively(path) }
             }
             AppLogger.warning("AndroidStorage", "Could not copy the selected document tree", throwable)
         }.getOrNull()

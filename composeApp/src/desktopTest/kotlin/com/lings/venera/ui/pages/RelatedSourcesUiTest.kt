@@ -602,7 +602,7 @@ private class RelatedTestScene(
                     it.config.getOrNull(SemanticsActions.ScrollToIndex)?.action
                 },
             )
-        scroll(index)
+        assertTrue(scroll(index))
         frames(40)
     }
 
@@ -617,7 +617,7 @@ private class RelatedTestScene(
                     it.config.getOrNull(SemanticsActions.ScrollBy)?.action
                 },
             )
-        scroll(0f, amount)
+        assertTrue(scroll(0f, amount))
         frames(40)
     }
 

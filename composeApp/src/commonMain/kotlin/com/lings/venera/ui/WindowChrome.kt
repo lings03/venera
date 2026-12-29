@@ -6,11 +6,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal const val VENERA_GLASS_PRIMARY_TINT_ALPHA = 0.04F
-private const val WINDOW_CHROME_SURFACE_TINT_ALPHA = 0.18F
 
 val LocalWindowBackdropEnabled = compositionLocalOf { false }
 
@@ -39,11 +39,27 @@ fun WindowDragArea(
 
 @Composable
 fun windowChromeMaterialColor(backdropEnabled: Boolean): Color {
-    val surface =
-        MiuixTheme.colorScheme.surfaceContainer.copy(
-            alpha = if (backdropEnabled) WINDOW_CHROME_SURFACE_TINT_ALPHA else 1F,
-        )
-    return MiuixTheme.colorScheme.primary
-        .copy(alpha = VENERA_GLASS_PRIMARY_TINT_ALPHA)
-        .compositeOver(surface)
+    val colors = MiuixTheme.colorScheme
+    val material = colors.primary.copy(alpha = VENERA_GLASS_PRIMARY_TINT_ALPHA).compositeOver(colors.surfaceContainer)
+    return windowChromeTint(material, colors.onSurfaceContainer, backdropEnabled)
+}
+
+// The desktop behind the window can be any colour, even while AppKit is applying
+// an appearance change. Tint the entire frame once so the rail and title bar meet
+// without a seam. Bound the contrast against the worst possible desktop colour.
+internal fun windowChromeTint(material: Color, foreground: Color, backdropEnabled: Boolean): Color {
+    if (!backdropEnabled) return material.copy(alpha = 1F)
+    val lightText = foreground.luminance() > material.luminance()
+    val worstBackdrop = if (lightText) Color.White else Color.Black
+    var opacity = if (lightText) 0.68F else 0.54F
+    while (opacity < 1F) {
+        val tint = material.copy(alpha = opacity)
+        val visibleMaterial = tint.compositeOver(worstBackdrop)
+        val background = visibleMaterial.luminance()
+        val ink = foreground.compositeOver(visibleMaterial).luminance()
+        val contrast = if (lightText) (ink + 0.05F) / (background + 0.05F) else (background + 0.05F) / (ink + 0.05F)
+        if (contrast >= 5F) return tint
+        opacity += 0.04F
+    }
+    return material.copy(alpha = 1F)
 }

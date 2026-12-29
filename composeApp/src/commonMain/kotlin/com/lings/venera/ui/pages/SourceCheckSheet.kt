@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -95,7 +97,7 @@ internal fun SourceCheckSheet(
     var report by remember(sourceKey) { mutableStateOf(SourceCheckReport(sourceKey)) }
     var job by remember(sourceKey) { mutableStateOf<Job?>(null) }
     var showPick by remember(sourceKey) { mutableStateOf(false) }
-    var comicId by remember(sourceKey) { mutableStateOf("") }
+    val comicId = remember(sourceKey) { TextFieldState() }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -120,17 +122,16 @@ internal fun SourceCheckSheet(
         onDismissRequest = { showPick = false },
         dismissText = stringResource(Res.string.cancel),
         confirmText = stringResource(Res.string.source_check_start),
-        confirmEnabled = comicId.isNotBlank(),
+        confirmEnabled = comicId.text.isNotBlank(),
         onConfirm = {
             showPick = false
-            start(comicId.trim())
+            start(comicId.text.toString().trim())
         },
     ) {
         TextField(
-            value = comicId,
-            onValueChange = { comicId = it },
+            state = comicId,
             label = stringResource(Res.string.source_check_comic_id),
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -498,7 +499,7 @@ private fun SourceCheckRow(
                 )
             }
         }
-        if (expandable && expanded && error != null) {
+        if (expandable && expanded) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(start = 36.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),

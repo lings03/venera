@@ -457,17 +457,14 @@ class SettingsInteractionTest {
                     )
                 }) { scene ->
                     fun slider() = scene.slider()
-                    slider()
-                        .config
-                        .getOrNull(SemanticsActions.SetProgress)
-                        ?.action
-                        ?.invoke(20F)
+
+                    fun setProgress(value: Float) {
+                        val action = assertNotNull(slider().config[SemanticsActions.SetProgress].action)
+                        assertTrue(action(value))
+                    }
+                    setProgress(20F)
                     scene.advanceFrames(30)
-                    slider()
-                        .config
-                        .getOrNull(SemanticsActions.SetProgress)
-                        ?.action
-                        ?.invoke(1F)
+                    setProgress(1F)
                     scene.advanceFrames(30)
                     assertEquals(listOf(20F), submitted, "Writes must be serialized")
                     gates[0].complete(Unit)

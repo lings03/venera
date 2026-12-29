@@ -23,7 +23,7 @@ android {
         applicationId = "com.lings.venera"
         minSdk = 29
         targetSdk = 37
-        versionCode = 2004
+        versionCode = 2005
         versionName = veneraVersionName
         ndk {
             abiFilters += "arm64-v8a"
@@ -85,6 +85,13 @@ android {
         includeInApk = false
         includeInBundle = false
     }
+}
+
+// Releases are distributed as standalone APKs. Compress the DEX payload for
+// transfer, leaving native code mmap-ready with its normal 16 KiB alignment.
+androidComponents.onVariants(androidComponents.selector().withBuildType("release")) {
+    it.packaging.dex.useLegacyPackaging
+        .set(true)
 }
 
 dependencies {

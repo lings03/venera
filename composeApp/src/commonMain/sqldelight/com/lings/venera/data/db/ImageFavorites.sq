@@ -22,11 +22,6 @@ countImageFavorites:
 SELECT COUNT(*)
 FROM image_favorite;
 
-selectImageFavoriteHomeStatistics:
-SELECT title, author, tags_json, chapters_json
-FROM image_favorite
-ORDER BY created_at DESC;
-
 selectImageFavorite:
 SELECT *
 FROM image_favorite

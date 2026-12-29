@@ -137,7 +137,12 @@ class DataSyncServiceTest {
                 val firstUpload = server.chunkPuts.get()
                 assertTrue(firstUpload >= 10, "$firstUpload chunks")
                 assertIs<AppResult.Success<DataSyncOutcome>>(local.sync.download())
-                assertEquals(2_000, local.database.favorites.allItemsNow().size)
+                assertEquals(
+                    2_000,
+                    local.database.favorites
+                        .allItemsNow()
+                        .size,
+                )
                 val firstDownload = server.chunkGets.get()
 
                 remote.database.history.put(HistoryItem("read", "source", "Read", "cover", updatedAt = 1))
@@ -145,8 +150,18 @@ class DataSyncServiceTest {
                 assertTrue(server.chunkPuts.get() - firstUpload <= 3, "${server.chunkPuts.get() - firstUpload}")
                 assertTrue(assertIs<AppResult.Success<DataSyncOutcome>>(local.sync.download()).value.changed)
                 assertTrue(server.chunkGets.get() - firstDownload <= 3, "${server.chunkGets.get() - firstDownload}")
-                assertEquals(listOf("read"), local.database.history.allNow().map(HistoryItem::comicId))
-                assertEquals(2_000, local.database.favorites.allItemsNow().size)
+                assertEquals(
+                    listOf("read"),
+                    local.database.history
+                        .allNow()
+                        .map(HistoryItem::comicId),
+                )
+                assertEquals(
+                    2_000,
+                    local.database.favorites
+                        .allItemsNow()
+                        .size,
+                )
             }
         }
 
@@ -168,7 +183,12 @@ class DataSyncServiceTest {
                 assertEquals(10, server.files.size)
                 assertTrue(server.unreferencedChunks().isEmpty())
                 assertIs<AppResult.Success<DataSyncOutcome>>(local.sync.download())
-                assertEquals(13, local.database.history.allNow().size)
+                assertEquals(
+                    13,
+                    local.database.history
+                        .allNow()
+                        .size,
+                )
             }
         }
 
@@ -868,10 +888,27 @@ class DataSyncServiceTest {
     fun configuredWebDavRequiresExplicitAutoSyncOptIn() =
         runBlocking {
             val server = InMemoryWebDavServer()
-            val context = SyncTestContext(server.url, autoSyncEnabled = null)
+            val context = SyncTestContext(server.url, autoUploadDelayMillis = 50, autoSyncEnabled = null)
             try {
                 assertFalse(context.sync.isAutoSyncEnabled)
+                context.sync.start(downloadOnStart = false)
+                context.settings.update { it.copy(color = "red") }
+                delay(150.milliseconds)
+                assertEquals(0, server.putRequests)
+                context.sync.setAutoSyncEnabled(true)
+                delay(150.milliseconds)
+                assertEquals(0, server.putRequests)
+                context.settings.update { it.copy(color = "green") }
+                withTimeout(2_000.milliseconds) {
+                    while (server.putRequests == 0) delay(10.milliseconds)
+                }
+                context.sync.setAutoSyncEnabled(false)
+                val uploaded = server.putRequests
+                context.settings.update { it.copy(color = "blue") }
+                delay(150.milliseconds)
+                assertEquals(uploaded, server.putRequests)
             } finally {
+                context.sync.stopAndAwaitIdle()
                 context.close()
                 server.close()
             }

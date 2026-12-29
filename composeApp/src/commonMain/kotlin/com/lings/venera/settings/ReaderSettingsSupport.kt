@@ -1,26 +1,25 @@
 package com.lings.venera.settings
 
-import com.lings.venera.core.AppJson
+import com.lings.venera.core.double
+import com.lings.venera.core.int
+import com.lings.venera.core.obj
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 
 fun AppSettings.effectiveReaderSettings(
     comicId: String?,
     sourceKey: String?,
 ): AppSettings {
-    val base = AppJson.encodeToJsonElement(AppSettings.serializer(), this).jsonObject
-    val device = deviceReaderOverrides().readerValues()
-    val source = sourceReaderOverrides(sourceKey).readerValues()
-    val comic = comicReaderOverrides(comicId, sourceKey).readerValues()
-    return AppJson
-        .decodeFromJsonElement(
-            AppSettings.serializer(),
-            JsonObject(base + device + source + comic),
-        ).normalized()
+    if (deviceSpecificSettings.isEmpty() && sourceSpecificSettings.isEmpty() && comicSpecificSettings.isEmpty()) {
+        return this
+    }
+    val resolved =
+        applyReaderOverrides(deviceReaderOverrides())
+            .applyReaderOverrides(sourceReaderOverrides(sourceKey))
+            .applyReaderOverrides(comicReaderOverrides(comicId, sourceKey))
+    return if (resolved === this) this else resolved.normalizedReaderFields()
 }
 
 fun AppSettings.isDeviceReaderSettingsEnabled(): Boolean =
@@ -91,8 +90,7 @@ fun AppSettings.withReaderSetting(
         val current = deviceSpecificSettings[deviceId].orEmpty()
         return copy(deviceSpecificSettings = deviceSpecificSettings + (deviceId to (current + (key to value))))
     }
-    val base = AppJson.encodeToJsonElement(AppSettings.serializer(), this).jsonObject
-    return AppJson.decodeFromJsonElement(AppSettings.serializer(), JsonObject(base + (key to value))).normalized()
+    return applyReaderOverrides(mapOf(key to value)).normalizedReaderFields()
 }
 
 fun AppSettings.clearDeviceReaderSettings(): AppSettings =
@@ -115,18 +113,78 @@ private fun AppSettings.sourceReaderOverrides(sourceKey: String?): Map<String, J
 private fun AppSettings.comicReaderOverrides(
     comicId: String?,
     sourceKey: String?,
-): Map<String, JsonElement> =
-    if (isComicReaderSettingsEnabled(comicId, sourceKey)) {
-        comicSpecificSettings[comicSettingsKey(requireNotNull(comicId), requireNotNull(sourceKey))].orEmpty()
-    } else {
-        emptyMap()
-    }
+): Map<String, JsonElement> {
+    if (comicId == null || sourceKey == null || comicSpecificSettings.isEmpty()) return emptyMap()
+    return comicSpecificSettings[comicSettingsKey(comicId, sourceKey)]?.takeIf { it.enabled() }.orEmpty()
+}
 
-private fun Map<String, JsonElement>.enabled(): Boolean =
-    (get(ENABLED_KEY) as? JsonPrimitive)?.booleanOrNull == true
+private fun Map<String, JsonElement>.enabled(): Boolean = boolean(ENABLED_KEY) == true
 
-private fun Map<String, JsonElement>.readerValues(): Map<String, JsonElement> =
-    filterKeys { it != ENABLED_KEY && it != TITLE_KEY }
+private fun Map<String, JsonElement>.boolean(key: String): Boolean? = (get(key) as? JsonPrimitive)?.compatibleBoolean()
+
+private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+/**
+ * Read only settings that the reader can write. Older scopes can contain fields from unrelated
+ * screens or values with an incompatible type. Inherit those from the preceding layer and keep
+ * the original map untouched for the client that wrote it.
+ */
+private fun AppSettings.applyReaderOverrides(fields: Map<String, JsonElement>): AppSettings {
+    if (fields.isEmpty() || fields.keys.all { it == ENABLED_KEY || it == TITLE_KEY }) return this
+    val values = JsonObject(fields)
+    val zones = values.obj("readerTapZones")
+    return copy(
+        readerMode = values.string("readerMode") ?: readerMode,
+        detectLongStripComics = values.boolean("detectLongStripComics") ?: detectLongStripComics,
+        preloadImageCount = values.int("preloadImageCount") ?: preloadImageCount,
+        readerPreloadScope = values.string("readerPreloadScope") ?: readerPreloadScope,
+        autoPageTurningInterval = values.int("autoPageTurningInterval") ?: autoPageTurningInterval,
+        readerAutoScrollSpeed = values.int("readerAutoScrollSpeed") ?: readerAutoScrollSpeed,
+        readerScreenPicNumberForLandscape =
+            values.int("readerScreenPicNumberForLandscape") ?: readerScreenPicNumberForLandscape,
+        readerScreenPicNumberForPortrait =
+            values.int("readerScreenPicNumberForPortrait") ?: readerScreenPicNumberForPortrait,
+        showSingleImageOnFirstPage = values.boolean("showSingleImageOnFirstPage") ?: showSingleImageOnFirstPage,
+        readerScrollSpeed = values.double("readerScrollSpeed")?.takeIf(Double::isFinite) ?: readerScrollSpeed,
+        enableTapToTurnPages = values.boolean("enableTapToTurnPages") ?: enableTapToTurnPages,
+        readerTapZonePreset = values.string("readerTapZonePreset") ?: readerTapZonePreset,
+        readerTapZones =
+            if (zones == null) {
+                readerTapZones
+            } else {
+                ReaderTapZones(
+                    left = zones.string("left") ?: readerTapZones.left,
+                    right = zones.string("right") ?: readerTapZones.right,
+                    top = zones.string("top") ?: readerTapZones.top,
+                    bottom = zones.string("bottom") ?: readerTapZones.bottom,
+                )
+            },
+        reverseTapToTurnPages = values.boolean("reverseTapToTurnPages") ?: reverseTapToTurnPages,
+        enablePageAnimation = values.boolean("enablePageAnimation") ?: enablePageAnimation,
+        enableDoubleTapToZoom = values.boolean("enableDoubleTapToZoom") ?: enableDoubleTapToZoom,
+        enableLongPressToZoom = values.boolean("enableLongPressToZoom") ?: enableLongPressToZoom,
+        longPressZoomPosition = values.string("longPressZoomPosition") ?: longPressZoomPosition,
+        enableTurnPageByVolumeKey = values.boolean("enableTurnPageByVolumeKey") ?: enableTurnPageByVolumeKey,
+        quickCollectImage = values.string("quickCollectImage") ?: quickCollectImage,
+        readerBackgroundMode = values.string("readerBackgroundMode") ?: readerBackgroundMode,
+        readerNightFilter = values.string("readerNightFilter") ?: readerNightFilter,
+        readerNightFilterIntensity = values.int("readerNightFilterIntensity") ?: readerNightFilterIntensity,
+        readerNightFilterDarkModeOnly =
+            values.boolean("readerNightFilterDarkModeOnly") ?: readerNightFilterDarkModeOnly,
+        readerPageMargin = values.int("readerPageMargin") ?: readerPageMargin,
+        readerWidePageAlone = values.boolean("readerWidePageAlone") ?: readerWidePageAlone,
+        limitImageWidth = values.boolean("limitImageWidth") ?: limitImageWidth,
+        enableClockAndBatteryInfoInReader =
+            values.boolean("enableClockAndBatteryInfoInReader") ?: enableClockAndBatteryInfoInReader,
+        showSystemStatusBar = values.boolean("showSystemStatusBar") ?: showSystemStatusBar,
+        showPageNumberInReader = values.boolean("showPageNumberInReader") ?: showPageNumberInReader,
+        showReaderInfoBackground = values.boolean("showReaderInfoBackground") ?: showReaderInfoBackground,
+        showChapterComments = values.boolean("showChapterComments") ?: showChapterComments,
+        showChapterCommentsAtEnd = values.boolean("showChapterCommentsAtEnd") ?: showChapterCommentsAtEnd,
+        commentFontSize = values.double("commentFontSize")?.takeIf(Double::isFinite) ?: commentFontSize,
+        reverseChapterOrder = values.boolean("reverseChapterOrder") ?: reverseChapterOrder,
+    )
+}
 
 internal data class ReaderSettingsOverrideEntry(
     val key: String,

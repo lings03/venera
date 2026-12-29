@@ -1,5 +1,7 @@
 package com.lings.venera.ui.pages
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,8 +22,8 @@ internal class SourceCodeEditorState(
     private val writeCode: suspend (String) -> AppResult<ComicSourceInfo>,
     private val fallbackError: String,
 ) {
-    var code by mutableStateOf("")
-        private set
+    val codeField = TextFieldState()
+    val code: String get() = codeField.text.toString()
     private var savedCode by mutableStateOf<String?>(null)
     var loading by mutableStateOf(false)
         private set
@@ -29,10 +31,10 @@ internal class SourceCodeEditorState(
         private set
     var loadError by mutableStateOf<String?>(null)
         private set
-    var saveError by mutableStateOf<String?>(null)
-        private set
-    var saved by mutableStateOf(false)
-        private set
+    private var failedSave by mutableStateOf<Pair<String, String>?>(null)
+    private var didSave by mutableStateOf(false)
+    val saveError: String? get() = failedSave?.takeIf { it.first == code }?.second
+    val saved: Boolean get() = didSave && !hasChanges
     var confirmDiscard by mutableStateOf(false)
         private set
 
@@ -50,7 +52,7 @@ internal class SourceCodeEditorState(
                 currentCoroutineContext().ensureActive()
                 when (result) {
                     is AppResult.Success -> {
-                        code = result.value
+                        codeField.setTextAndPlaceCursorAtEnd(result.value)
                         savedCode = result.value
                     }
 
@@ -71,17 +73,17 @@ internal class SourceCodeEditorState(
 
     fun edit(value: String) {
         if (!hasLoaded || loading || saving || confirmDiscard) return
-        code = value
-        saveError = null
-        saved = false
+        codeField.setTextAndPlaceCursorAtEnd(value)
+        failedSave = null
+        didSave = false
     }
 
     fun save() {
         if (!canSave) return
         // Set synchronously, before launching, so rapid taps cannot submit two writes.
         saving = true
-        saveError = null
-        saved = false
+        failedSave = null
+        didSave = false
         val submittedCode = code
         scope.launch {
             try {
@@ -90,18 +92,18 @@ internal class SourceCodeEditorState(
                 when (result) {
                     is AppResult.Success -> {
                         savedCode = submittedCode
-                        saved = true
+                        didSave = true
                     }
 
                     is AppResult.Failure -> {
                         if (result.throwable is CancellationException) throw result.throwable
-                        saveError = result.message.ifBlank { fallbackError }
+                        failedSave = submittedCode to result.message.ifBlank { fallbackError }
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (throwable: Throwable) {
-                saveError = throwable.message?.takeIf { it.isNotBlank() } ?: fallbackError
+                failedSave = submittedCode to (throwable.message?.takeIf { it.isNotBlank() } ?: fallbackError)
             } finally {
                 saving = false
             }

@@ -7,6 +7,7 @@ import com.lings.venera.model.ReadLaterItem
 import com.lings.venera.network.NetworkClient
 import com.lings.venera.platform.AppPaths
 import com.lings.venera.platform.PickedFile
+import com.lings.venera.settings.AuthStore
 import com.lings.venera.settings.SettingsStore
 import kotlinx.coroutines.runBlocking
 import okio.FileSystem
@@ -32,7 +33,35 @@ import kotlin.test.assertTrue
 
 class BackupServiceTest {
     @Test
-    fun rejectsBackupWithInvalidDatabase() =
+    fun databaseOnlyRestoreDoesNotPairForeignAutoSyncWithLocalCredentials() {
+        val root = Files.createTempDirectory("venera-db-only").toFile().toOkioPath()
+        val fs = FileSystem.SYSTEM
+        val paths = AppPaths(root, root / "cache")
+        val pending = root / ".restore-pending"
+        try {
+            fs.createDirectories(pending / "database")
+            fs.createDirectories(pending / "data")
+            fs.write(pending / "manifest.json") { writeUtf8("""{"format":1,"application":"Venera"}""") }
+            val staged = pending / "database" / "venera.db"
+            JdbcSqliteDriver(url = "jdbc:sqlite:$staged", schema = VeneraDatabase.Schema).close()
+            fs.write(pending / "data" / "implicitData.json") { writeUtf8("""{"webdavAutoSync":true}""") }
+            val files =
+                mapOf(
+                    "appdata.json" to """{"settings":{"webdav":["https://local.invalid"]}}""",
+                    "implicitData.json" to """{"webdavAutoSync":false}""",
+                    "implicitData.json.bak" to """{"webdavAutoSync":false,"previous":true}""",
+                    "auth.json" to """{"local":true}""",
+                )
+            files.forEach { (name, text) -> fs.write(root / name) { writeUtf8(text) } }
+            assertIs<AppResult.Success<Unit>>(applyPendingRestore(fs, paths, root / "venera.db"))
+            files.forEach { (name, text) -> assertEquals(text, fs.read(root / name) { readUtf8() }) }
+        } finally {
+            fs.deleteRecursively(root)
+        }
+    }
+
+    @Test
+    fun rejectsBackupWithInvalidDatabaseOrSettingsBeforeReplacingLiveData() =
         runBlocking {
             val root = Files.createTempDirectory("venera-invalid-backup-test").toFile().toOkioPath()
             val fileSystem = FileSystem.SYSTEM
@@ -44,21 +73,28 @@ class BackupServiceTest {
             val cookies = DatabaseCookieStorage(database.database)
             val network = NetworkClient(cookies, settings.settings.value)
             try {
-                val archive =
+                fun archive(appData: String, dbHeader: String): ByteArray =
                     ByteArrayOutputStream()
                         .also { output ->
                             ZipOutputStream(output).use { zip ->
                                 zip.putNextEntry(ZipEntry("manifest.json"))
                                 zip.write("""{"format":1,"application":"Venera"}""".encodeToByteArray())
                                 zip.closeEntry()
+                                zip.putNextEntry(ZipEntry("data/appdata.json"))
+                                zip.write(appData.encodeToByteArray())
+                                zip.closeEntry()
                                 zip.putNextEntry(ZipEntry("database/venera.db"))
-                                zip.write("not-a-sqlite-database".encodeToByteArray())
+                                zip.write(dbHeader.encodeToByteArray())
                                 zip.closeEntry()
                             }
                         }.toByteArray()
 
+                val service = createBackupService(fileSystem, paths, databasePath, database, network)
                 assertIs<AppResult.Failure>(
-                    createBackupService(fileSystem, paths, databasePath, database, network).stageRestore(archive),
+                    service.stageRestore(archive("""{"settings":{}}""", "not-a-sqlite-database")),
+                )
+                assertIs<AppResult.Failure>(
+                    service.stageRestore(archive("""{"settings":[]}""", "SQLite format 3\u0000")),
                 )
                 assertFalse(fileSystem.exists(root / ".restore-pending"))
             } finally {
@@ -130,7 +166,12 @@ class BackupServiceTest {
         }
 
     @Test
-    fun exportsStagesAndAppliesBackup() =
+    fun exportsStagesAndAppliesBackup() = restoreBackup(lockedArchive = false)
+
+    @Test
+    fun completeLockedBackupRestoresItsOwnPin() = restoreBackup(lockedArchive = true)
+
+    private fun restoreBackup(lockedArchive: Boolean) =
         runBlocking {
             val root = Files.createTempDirectory("venera-backup-test").toFile().toOkioPath()
             val fileSystem = FileSystem.SYSTEM
@@ -139,6 +180,11 @@ class BackupServiceTest {
             fileSystem.createDirectories(root / "comic_source")
             fileSystem.write(root / "comic_source" / "test.js") { writeUtf8("class TestSource {}") }
             val settings = SettingsStore(fileSystem, root).also { it.load() }
+            val auth = AuthStore(fileSystem, root)
+            if (lockedArchive) {
+                auth.setPin("2468")
+                settings.update { it.copy(authorizationRequired = true) }
+            }
             val database =
                 AppDatabase(
                     JdbcSqliteDriver(
@@ -172,7 +218,11 @@ class BackupServiceTest {
 
                 val backupFile = root / "backup.zip"
                 fileSystem.write(backupFile) { write(exported) }
+                auth.setPin("1357")
+                settings.update { it.copy(authorizationRequired = true, color = "purple") }
+                settings.update { it.copy(color = "blue") }
                 fileSystem.write(root / "appdata.json") { writeUtf8("corrupted") }
+                fileSystem.write(root / "implicitData.json.bak") { writeUtf8("""{"webdavAutoSync":true}""") }
                 assertIs<AppResult.Success<Unit>>(
                     service.stageRestore(PickedFile("backup.zip", backupFile, "application/zip")),
                 )
@@ -188,6 +238,17 @@ class BackupServiceTest {
             assertFalse(fileSystem.exists("$databasePath-wal".toPath()))
             assertFalse(fileSystem.exists("$databasePath-shm".toPath()))
             assertTrue(fileSystem.read(root / "appdata.json") { readUtf8() }.contains("settings"))
+            assertFalse(fileSystem.exists(root / "appdata.json.bak"))
+            assertFalse(fileSystem.exists(root / "implicitData.json.bak"))
+            assertFalse(fileSystem.exists(root / "auth.json.bak"))
+            assertTrue(fileSystem.exists(root / ".restore-previous" / "data" / "implicitData.json.bak"))
+            assertTrue(
+                SettingsStore(fileSystem, root)
+                    .also { it.load() }
+                    .settings.value.authorizationRequired,
+            )
+            val restoredAuth = AuthStore(fileSystem, root).also { it.load() }
+            assertTrue(restoredAuth.verifyPin(if (lockedArchive) "2468" else "1357"))
             assertEquals("class TestSource {}", fileSystem.read(root / "comic_source" / "test.js") { readUtf8() })
 
             val restored =
@@ -289,6 +350,7 @@ class BackupServiceTest {
                 assertIs<AppResult.Success<Unit>>(service.stageRestore(archive))
 
                 fileSystem.write(root / "appdata.json") { writeUtf8(currentSettings) }
+                fileSystem.write(root / "appdata.json.bak") { writeUtf8("previous recovery file") }
                 fileSystem.write(sourceFile) { writeUtf8("current source") }
                 fileSystem.delete(root / "auth.json")
                 database.readLater.put(
@@ -323,6 +385,7 @@ class BackupServiceTest {
             assertTrue(restoreFailure.message.contains("Injected restore failure"))
 
             assertEquals(currentSettings, fileSystem.read(root / "appdata.json") { readUtf8() })
+            assertEquals("previous recovery file", fileSystem.read(root / "appdata.json.bak") { readUtf8() })
             assertEquals("current source", fileSystem.read(sourceFile) { readUtf8() })
             assertFalse(fileSystem.exists(root / "auth.json"))
             assertFalse(fileSystem.exists(root / ".restore-pending"))
@@ -351,7 +414,7 @@ class BackupServiceTest {
                     .also { output ->
                         ZipOutputStream(output).use { zip ->
                             zip.putNextEntry(ZipEntry("appdata.json"))
-                            zip.write("{\"settings\":{}}".encodeToByteArray())
+                            zip.write("\uFEFF{\"settings\":{\"initialPage\":2,}}".encodeToByteArray())
                             zip.closeEntry()
                             zip.putNextEntry(ZipEntry("history.db"))
                             fileSystem.read(legacyHistory) { inputStream().copyTo(zip) }
@@ -386,6 +449,8 @@ class BackupServiceTest {
                     ),
                 )
                 database.checkpoint()
+                AuthStore(fileSystem, root).setPin("1357")
+                settings.update { it.copy(authorizationRequired = true) }
                 val service = createBackupService(fileSystem, paths, databasePath, database, network)
                 assertIs<AppResult.Success<Unit>>(
                     service.stageRestore(PickedFile("legacy.venera", archivePath, "application/octet-stream")),
@@ -398,6 +463,11 @@ class BackupServiceTest {
 
             assertIs<AppResult.Success<Unit>>(applyPendingRestore(fileSystem, paths, databasePath))
             assertTrue(fileSystem.exists(root / "history.db"))
+            assertFalse(fileSystem.exists(root / "appdata.json.bak"))
+            val restoredSettings = SettingsStore(fileSystem, root).also { it.load() }.settings.value
+            assertEquals("2", restoredSettings.initialPage)
+            assertTrue(restoredSettings.authorizationRequired)
+            assertTrue(AuthStore(fileSystem, root).also { it.load() }.verifyPin("1357"))
             assertTrue(LegacyFiles.hasPendingBackupImport(fileSystem, paths))
             val restored =
                 AppDatabase(JdbcSqliteDriver(url = "jdbc:sqlite:$databasePath", schema = VeneraDatabase.Schema))

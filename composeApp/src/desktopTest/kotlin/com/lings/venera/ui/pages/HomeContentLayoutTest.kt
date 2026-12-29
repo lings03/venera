@@ -2,11 +2,41 @@
 package com.lings.venera.ui.pages
 
 import androidx.compose.ui.unit.dp
+import com.lings.venera.settings.HomeMode
+import com.lings.venera.settings.HomeSection
+import com.lings.venera.settings.homeMode
+import com.lings.venera.settings.withHomeEdits
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class HomeContentLayoutTest {
+    @Test
+    fun textShelvesLeaveRoomForTitlesAndBalanceTheFinalRow() {
+        assertEquals(1, textShelfColumns(320.dp, 1F, 12))
+        assertEquals(2, textShelfColumns(760.dp, 1F, 6))
+        assertEquals(1, textShelfColumns(760.dp, 1.6F, 6))
+        assertEquals(2, textShelfColumns(1280.dp, 1F, 4))
+        assertEquals(3, textShelfColumns(1280.dp, 1F, 12))
+    }
+
+    @Test
+    fun sectionEditsKeepOtherPreferencesAndUseCoversForUnknownModes() {
+        val old = mapOf("continue" to "text", "history" to "future", "other" to "unknown")
+        assertEquals(HomeMode.Covers, old.homeMode(HomeSection.History))
+        assertEquals(HomeMode.TextOnly, old.homeMode(HomeSection.Continue))
+        val changed =
+            old.withHomeEdits(
+                mapOf(
+                    HomeSection.Continue to HomeMode.Covers,
+                    HomeSection.Local to HomeMode.Hidden,
+                ),
+            )
+        assertEquals(mapOf("history" to "future", "other" to "unknown", "localComics" to "hidden"), changed)
+        assertEquals(HomeMode.Hidden, changed.homeMode(HomeSection.Local))
+        assertEquals(HomeMode.Covers, changed.homeMode(HomeSection.Continue))
+    }
+
     @Test
     fun shortcutsAdaptToAvailableWidthAndLargeText() {
         assertEquals(2, homeShortcutColumnCount(258.dp, 1F))

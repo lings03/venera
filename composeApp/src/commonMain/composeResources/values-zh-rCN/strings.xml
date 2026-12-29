@@ -1051,4 +1051,18 @@
   <string name="restore_window">还原窗口</string>
   <string name="close_window">关闭窗口</string>
   <string name="web_login_tab">网页</string>
+  <string name="edit_home">编辑首页</string>
+  <string name="home_covers">封面</string>
+  <string name="home_text_only">纯文字</string>
+  <string name="home_hide">隐藏</string>
+  <string name="search_settings">搜索设置</string>
+  <string name="no_matching_settings">没有匹配的设置</string>
+  <string name="settings_theme_keywords">深色 暗色 黑暗 夜间 浅色 亮色 跟随系统</string>
+  <string name="settings_blur_keywords">透明 毛玻璃 玻璃 特效</string>
+  <string name="settings_reading_keywords">横屏 竖屏 横向 竖向 滚动 方向 条漫 翻页</string>
+  <string name="settings_filter_keywords">护眼 蓝光 暖色 亮度 夜间 滤镜</string>
+  <string name="settings_preload_keywords">预读 预取 预载</string>
+  <string name="settings_tap_keywords">手势 热区 点击区域</string>
+  <string name="settings_sync_keywords">云同步 账号 账户 密码 服务器</string>
+  <string name="webdav_connection">WebDAV</string>
 </resources>

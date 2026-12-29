@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -20,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.lings.venera.AppContainer
 import com.lings.venera.core.AppResult
@@ -76,6 +77,7 @@ import com.lings.venera.generated.resources.upload_complete
 import com.lings.venera.generated.resources.upload_data
 import com.lings.venera.generated.resources.uploading_data
 import com.lings.venera.generated.resources.username
+import com.lings.venera.generated.resources.webdav_connection
 import com.lings.venera.i18n.getLocalizedString
 import com.lings.venera.platform.FilePickerFilter
 import com.lings.venera.platform.PickedFile
@@ -84,14 +86,17 @@ import com.lings.venera.ui.VeneraIcons
 import com.lings.venera.ui.components.AppConfirmDialog
 import com.lings.venera.ui.components.AppDialog
 import com.lings.venera.ui.components.AppFeedbackEffect
+import com.lings.venera.ui.components.AppPasswordField
 import com.lings.venera.ui.components.PageScaffold
 import com.lings.venera.ui.components.SectionTitle
 import com.lings.venera.ui.components.SettingsInputCard
+import com.lings.venera.ui.components.focusSetting
 import com.lings.venera.ui.components.rememberSettingsCoroutineScope
+import com.lings.venera.ui.components.rememberSettingsListState
 import com.lings.venera.ui.vector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -121,24 +126,14 @@ fun BackupPage(
     val archiveConfig = settings.backupWebdav
     // One state object per field for the page's lifetime. Keying remember() on the saved config would
     // swap the objects after the first save, leaving the fields and click handlers on different copies.
-    var syncServer by remember { mutableStateOf(syncConfig.getOrNull(0).orEmpty()) }
-    var syncUsername by remember { mutableStateOf(syncConfig.getOrNull(1).orEmpty()) }
-    var syncPassword by remember { mutableStateOf(syncConfig.getOrNull(2).orEmpty()) }
-    var archiveServer by remember { mutableStateOf(archiveConfig.getOrNull(0).orEmpty()) }
-    var archiveUsername by remember { mutableStateOf(archiveConfig.getOrNull(1).orEmpty()) }
-    var archivePassword by remember { mutableStateOf(archiveConfig.getOrNull(2).orEmpty()) }
-    var archiveDirectory by remember { mutableStateOf(settings.backupWebdavPath) }
-    LaunchedEffect(syncConfig) {
-        syncServer = syncConfig.getOrNull(0).orEmpty()
-        syncUsername = syncConfig.getOrNull(1).orEmpty()
-        syncPassword = syncConfig.getOrNull(2).orEmpty()
+    val sync = remember { WebDavDraft(syncConfig) }
+    val archive = remember { WebDavDraft(archiveConfig) }
+    val archiveDirectory = remember { TextFieldState(settings.backupWebdavPath) }
+    LaunchedEffect(syncConfig) { sync.load(syncConfig) }
+    LaunchedEffect(archiveConfig) { archive.load(archiveConfig) }
+    LaunchedEffect(settings.backupWebdavPath) {
+        archiveDirectory.setTextAndPlaceCursorAtEnd(settings.backupWebdavPath)
     }
-    LaunchedEffect(archiveConfig) {
-        archiveServer = archiveConfig.getOrNull(0).orEmpty()
-        archiveUsername = archiveConfig.getOrNull(1).orEmpty()
-        archivePassword = archiveConfig.getOrNull(2).orEmpty()
-    }
-    LaunchedEffect(settings.backupWebdavPath) { archiveDirectory = settings.backupWebdavPath }
     var message by remember { mutableStateOf<String?>(null) }
     var restartNotice by remember { mutableStateOf<String?>(null) }
     var confirmLegacyImport by remember { mutableStateOf(false) }
@@ -146,7 +141,7 @@ fun BackupPage(
     var busy by remember { mutableStateOf(false) }
     var editSyncExclusions by remember { mutableStateOf(false) }
     val scope = rememberSettingsCoroutineScope()
-    val listState = rememberLazyListState()
+    val listState = rememberSettingsListState()
     val autoSync =
         settings.webdav.isNotEmpty() &&
             (implicitData[WEB_DAV_AUTO_SYNC_KEY] as? JsonPrimitive)?.booleanOrNull == true
@@ -232,19 +227,21 @@ fun BackupPage(
     )
 
     suspend fun saveSyncConfig(): DataSyncConfig {
-        val config = DataSyncConfig(syncServer, syncUsername, syncPassword).normalized()
+        val config = sync.config().normalized()
         container.settingsStore.update {
             it.copy(webdav = listOf(config.serverUrl, config.username, config.password))
         }
-        syncServer = config.serverUrl
+        sync.server.setTextAndPlaceCursorAtEnd(config.serverUrl)
         return config
     }
 
     suspend fun saveArchiveConfig() {
+        val config = archive.config()
+        val directory = archiveDirectory.text.toString().trim()
         container.settingsStore.update {
             it.copy(
-                backupWebdav = listOf(archiveServer.trim(), archiveUsername, archivePassword),
-                backupWebdavPath = archiveDirectory.trim().ifBlank { "/venera_backup/" },
+                backupWebdav = listOf(config.serverUrl.trim(), config.username, config.password),
+                backupWebdavPath = directory.ifBlank { "/venera_backup/" },
             )
         }
     }
@@ -418,6 +415,7 @@ fun BackupPage(
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     ArrowPreference(
+                        modifier = Modifier.focusSetting(stringResource(Res.string.export_app_data)),
                         title = stringResource(Res.string.export_app_data),
                         summary =
                             stringResource(
@@ -427,6 +425,7 @@ fun BackupPage(
                         onClick = ::exportAppData,
                     )
                     ArrowPreference(
+                        modifier = Modifier.focusSetting(stringResource(Res.string.import_app_data)),
                         title = stringResource(Res.string.import_app_data),
                         enabled = !busy,
                         onClick = ::chooseAppData,
@@ -438,6 +437,7 @@ fun BackupPage(
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     ArrowPreference(
+                        modifier = Modifier.focusSetting(stringResource(Res.string.import_previous_version_data)),
                         title = stringResource(Res.string.import_previous_version_data),
                         summary =
                             stringResource(
@@ -453,13 +453,14 @@ fun BackupPage(
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     SettingsInputCard(
-                        title = "WebDAV",
+                        title = stringResource(Res.string.webdav_connection),
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = 4.dp),
                         endActions = {
-                            val enabled = syncServer.isNotBlank() && !busy && syncStatus.phase == DataSyncPhase.Idle
+                            val enabled =
+                                sync.server.text.isNotBlank() && !busy && syncStatus.phase == DataSyncPhase.Idle
                             IconButton(onClick = ::testDataSync, enabled = enabled) {
                                 Icon(
                                     MiuixIcons.Symbol.Link.vector,
@@ -480,16 +481,10 @@ fun BackupPage(
                             }
                         },
                     ) {
-                        WebDavFields(
-                            server = syncServer,
-                            username = syncUsername,
-                            password = syncPassword,
-                            onServerChange = { syncServer = it },
-                            onUsernameChange = { syncUsername = it },
-                            onPasswordChange = { syncPassword = it },
-                        )
+                        WebDavFields(sync)
                     }
                     ArrowPreference(
+                        modifier = Modifier.focusSetting(stringResource(Res.string.sync_exclusions_title)),
                         title = stringResource(Res.string.sync_exclusions_title),
                         summary =
                             stringResource(
@@ -503,12 +498,14 @@ fun BackupPage(
                         onClick = { editSyncExclusions = true },
                     )
                     SwitchPreference(
+                        modifier = Modifier.focusSetting(stringResource(Res.string.auto_sync_data)),
                         checked = autoSync,
                         enabled =
-                            (autoSync || syncServer.isNotBlank()) && !busy && syncStatus.phase == DataSyncPhase.Idle,
+                            (autoSync || sync.server.text.isNotBlank()) && !busy &&
+                                syncStatus.phase == DataSyncPhase.Idle,
                         onCheckedChange = { enabled ->
                             scope.launch {
-                                if (syncServer.isNotBlank()) saveSyncConfig()
+                                if (sync.server.text.isNotBlank()) saveSyncConfig()
                                 container.dataSyncService.setAutoSyncEnabled(enabled)
                             }
                         },
@@ -546,7 +543,7 @@ fun BackupPage(
                                 .fillMaxWidth()
                                 .padding(bottom = 4.dp),
                         endActions = {
-                            val enabled = archiveServer.isNotBlank() && !busy
+                            val enabled = archive.server.text.isNotBlank() && !busy
                             IconButton(onClick = ::testArchiveConnection, enabled = enabled) {
                                 Icon(
                                     MiuixIcons.Symbol.Link.vector,
@@ -569,23 +566,16 @@ fun BackupPage(
                             }
                         },
                     ) {
-                        WebDavFields(
-                            server = archiveServer,
-                            username = archiveUsername,
-                            password = archivePassword,
-                            onServerChange = { archiveServer = it },
-                            onUsernameChange = { archiveUsername = it },
-                            onPasswordChange = { archivePassword = it },
-                        )
+                        WebDavFields(archive)
                         TextField(
-                            value = archiveDirectory,
-                            onValueChange = { archiveDirectory = it },
+                            state = archiveDirectory,
                             modifier = Modifier.fillMaxWidth(),
                             label = stringResource(Res.string.remote_path),
-                            singleLine = true,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                         )
                     }
                     SwitchPreference(
+                        modifier = Modifier.focusSetting(stringResource(Res.string.sync_archive_settings)),
                         checked = settings.backupWebdavSyncEnabled,
                         onCheckedChange = { enabled ->
                             scope.launch {
@@ -628,51 +618,52 @@ internal fun BackupImportConfirmation(
     )
 }
 
-@Composable
-private fun WebDavFields(
-    server: String,
-    username: String,
-    password: String,
-    onServerChange: (String) -> Unit,
-    onUsernameChange: (String) -> Unit,
-    onPasswordChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
+private class WebDavDraft(
+    config: List<String>,
 ) {
+    val server = TextFieldState(config.getOrNull(0).orEmpty())
+    val username = TextFieldState(config.getOrNull(1).orEmpty())
+    val password = TextFieldState(config.getOrNull(2).orEmpty())
+
+    fun load(config: List<String>) {
+        server.setTextAndPlaceCursorAtEnd(config.getOrNull(0).orEmpty())
+        username.setTextAndPlaceCursorAtEnd(config.getOrNull(1).orEmpty())
+        password.setTextAndPlaceCursorAtEnd(config.getOrNull(2).orEmpty())
+    }
+
+    fun config() = DataSyncConfig(server.text.toString(), username.text.toString(), password.text.toString())
+}
+
+@Composable
+private fun WebDavFields(draft: WebDavDraft) {
     Column(
-        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         TextField(
-            value = server,
-            onValueChange = onServerChange,
+            state = draft.server,
             modifier = Modifier.fillMaxWidth(),
             label = stringResource(Res.string.server_address),
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
         )
         TextField(
-            value = username,
-            onValueChange = onUsernameChange,
+            state = draft.username,
             modifier = Modifier.fillMaxWidth(),
             label = stringResource(Res.string.username),
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
         )
-        TextField(
-            value = password,
-            onValueChange = onPasswordChange,
+        AppPasswordField(
+            state = draft.password,
             modifier = Modifier.fillMaxWidth(),
             label = stringResource(Res.string.password),
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
     }
 }
 
 private fun Long.formatSyncTime(): String =
     runCatching {
-        Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZone.currentSystemDefault()).toString()
+        Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZoneContext.System.currentTimeZone()).toString()
     }.getOrDefault(toString())
 
 private val BACKUP_FILTER =

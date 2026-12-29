@@ -48,6 +48,8 @@ import com.multiplatform.webview.web.rememberWebViewNavigator
 import com.multiplatform.webview.web.rememberWebViewState
 import io.ktor.util.date.GMTDate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -134,10 +136,13 @@ internal fun CloudflareWebViewDialog(
     LaunchedEffect(event.id) { container.platformServices.prepareWebViewRuntime() }
     LaunchedEffect(runtimeState, event.id) {
         if (runtimeState != WebViewRuntimeState.Ready || cookiesPrepared) return@LaunchedEffect
-        runCatching {
+        try {
             container.networkClient.getCookies(event.url).forEach { cookie ->
                 state.cookieManager.setCookie(event.url, cookie.toWebViewCookieForHost())
             }
+        } catch (throwable: Throwable) {
+            currentCoroutineContext().ensureActive()
+            AppLogger.warning("Web verification", "Failed to prepare browser cookies", throwable)
         }
         cookiesPrepared = true
     }

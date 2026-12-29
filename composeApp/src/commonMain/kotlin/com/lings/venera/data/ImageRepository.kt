@@ -44,7 +44,6 @@ class ImageRepository(
     private val prefetchSemaphore = Semaphore(MAX_CONCURRENT_PREFETCH_REQUESTS)
     private val visibleReaderRequests = MutableStateFlow(0)
     private val cacheMaintenanceGate = CacheMaintenanceBatchGate()
-    private val cacheMaintenanceMutex = Mutex()
 
     suspend fun loadThumbnail(
         sourceKey: String,
@@ -61,15 +60,18 @@ class ImageRepository(
                 .firstOrNull { it.key == origin.sourceKey }
                 ?.version
                 .orEmpty()
+        // The same image key may be resolved to different URLs by onThumbnailLoad.
+        // For a collection the callback and cache must agree on the original book.
+        val thumbnailComicId = if (isVirtualComicImage(sourceKey, imageKey)) origin.comicId else comicId
         val result =
             load(
                 sourceKey = origin.sourceKey,
                 imageKey = origin.imageKey,
                 type = "thumbnail",
-                cacheKeyFactory = { value -> imageCacheKey("thumbnail", origin.sourceKey, sourceVersion, value) },
+                cacheKeyFactory = { value ->
+                    thumbnailCacheKey(origin.sourceKey, sourceVersion, value, thumbnailComicId)
+                },
             ) {
-                // A collection's own comic ID means nothing to the original source; use the resolved origin's.
-                val thumbnailComicId = if (isVirtualComicImage(sourceKey, imageKey)) origin.comicId else comicId
                 sourceService.thumbnailLoadingConfig(origin.sourceKey, origin.imageKey, thumbnailComicId).valueOrThrow()
             }
         return validateImageResult(sourceKey, imageKey, null, null, origin, result)
@@ -262,7 +264,8 @@ class ImageRepository(
                 val (resolvedPath, storedBytes) =
                     withRequestPermit(priority) {
                         val config = configLoader()
-                        val cacheKey = cacheKeyFactory(config.cacheKey ?: imageKey)
+                        val cacheKey =
+                            config.cacheKey?.takeUnless { it == imageKey }?.let(cacheKeyFactory) ?: requestCacheKey
                         val callbackIds = mutableSetOf<String>()
 
                         fun trackCallbacks(value: ImageLoadingConfig) {
@@ -433,26 +436,17 @@ class ImageRepository(
         protectedPath: Path,
     ) {
         if (!cacheMaintenanceGate.recordWrite(storedBytes)) return
-        cacheMaintenanceMutex.lock()
         try {
-            val maxSizeMegabytes =
-                settingsStore.settings.value.cacheSize
-                    .coerceAtLeast(64)
-            val maxBytes = maxSizeMegabytes.toLong() * 1_024L * 1_024L
-            if (cache.totalSize() > maxBytes) {
-                trimCache(
-                    fileSystem = fileSystem,
-                    directory = paths.cacheDirectory,
-                    maxSizeMegabytes = maxSizeMegabytes,
-                    entries = cache,
-                    protectedPaths = setOf(protectedPath),
-                )
-            }
+            trimCacheAfterWrite(
+                fileSystem = fileSystem,
+                directory = paths.cacheDirectory,
+                maxSizeMegabytes = settingsStore.settings.value.cacheSize,
+                entries = cache,
+                protectedPath = protectedPath,
+            )
         } catch (throwable: Throwable) {
             if (throwable is CancellationException) throw throwable
             AppLogger.warning("Cache", "Deferred image cache maintenance failed", throwable)
-        } finally {
-            cacheMaintenanceMutex.unlock()
         }
     }
 
@@ -478,7 +472,9 @@ class ImageRepository(
                     if (shouldTouchCacheEntry(entry.lastAccessAt, now)) cache.touch(cacheKey, now)
                     path.toString()
                 } else {
-                    if (fileSystem.exists(path)) runCatching { fileSystem.delete(path) }
+                    runCatching { fileSystem.delete(path) }.onFailure { throwable ->
+                        AppLogger.warning("Cache", "Could not delete invalid cache file", throwable)
+                    }
                     cache.remove(cacheKey)
                     null
                 }
@@ -537,6 +533,18 @@ internal fun String.localPathOrNull(): Path? {
 }
 
 private fun String.normalizedNetworkUrl(): String = if (startsWith("//")) "https:$this" else this
+
+internal fun thumbnailCacheKey(
+    sourceKey: String,
+    sourceVersion: String,
+    imageKey: String,
+    comicId: String?,
+): String =
+    if (comicId == null) {
+        imageCacheKey("thumbnail", sourceKey, sourceVersion, imageKey)
+    } else {
+        imageCacheKey("thumbnail", sourceKey, sourceVersion, imageKey, comicId)
+    }
 
 private fun imageCacheKey(
     type: String,

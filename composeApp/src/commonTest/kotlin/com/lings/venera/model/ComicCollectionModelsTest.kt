@@ -85,7 +85,7 @@ class ComicCollectionModelsTest {
                 "10000000-0000-4000-8000-000000000001",
                 "Book",
                 listOf(
-                    member.copy(snapshot = member.snapshot!!.copy(updateTime = "2026-10-01")),
+                    member.copy(snapshot = member.snapshot.copy(updateTime = "2026-10-01")),
                     older,
                 ),
                 1,

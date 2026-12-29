@@ -1,6 +1,7 @@
 package com.lings.venera.settings
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
@@ -8,9 +9,47 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class ReaderSettingsSupportTest {
+    @Test
+    fun unrelatedComicsReuseTheNormalizedSettingsAndMalformedOverridesInheritPerField() {
+        val fields =
+            mapOf(
+                "enabled" to JsonPrimitive(1),
+                "enablePageAnimation" to JsonPrimitive("0"),
+                "readerMode" to JsonPrimitive("WEBTOON"),
+                "readerPageMargin" to JsonPrimitive(99),
+                "preloadImageCount" to JsonObject(emptyMap()),
+                "readerTapZones" to JsonObject(mapOf("left" to JsonPrimitive("next"))),
+                "deviceId" to JsonPrimitive("foreign"),
+                "language" to JsonPrimitive("en_US"),
+            )
+        val settings =
+            AppSettings(
+                deviceId = "local",
+                language = "zh_TW",
+                comicSpecificSettings = mapOf("comic@source" to fields),
+            ).normalized()
+        assertSame(settings, settings.effectiveReaderSettings("other", "source"))
+        val source =
+            settings
+                .withSourceReaderSettingsEnabled("source", true)
+                .withReaderSetting("preloadImageCount", JsonPrimitive(13), sourceKey = "source")
+        val effective = source.effectiveReaderSettings("comic", "source")
+        assertSame(settings.comicSpecificSettings, effective.comicSpecificSettings)
+        assertEquals("local", effective.deviceId)
+        assertEquals("zh_TW", effective.language)
+        assertEquals("webtoon", effective.readerMode)
+        assertFalse(effective.enablePageAnimation)
+        assertEquals(MAX_READER_PAGE_MARGIN, effective.readerPageMargin)
+        assertEquals(13, effective.preloadImageCount)
+        assertEquals("next", effective.readerTapZones.left)
+        assertEquals("next", effective.readerTapZones.right)
+        assertEquals("WEBTOON", (fields["readerMode"] as JsonPrimitive).content)
+    }
+
     @Test
     fun readerOverridesApplyPerFieldInComicSourceDeviceGlobalOrder() {
         val settings =

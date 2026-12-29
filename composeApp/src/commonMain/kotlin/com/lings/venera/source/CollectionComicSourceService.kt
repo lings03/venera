@@ -28,6 +28,7 @@ import com.lings.venera.settings.resolveChapterGroups
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -79,6 +80,7 @@ class CollectionComicSourceService(
 
     // Preserve the raw service's synchronous value contract after install/remove/settings commits;
     // the derived collector still provides normal reactive invalidation on the owned child scope.
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
     override val sources: StateFlow<List<ComicSourceInfo>> =
         object : StateFlow<List<ComicSourceInfo>> by observedSources {
             override val value: List<ComicSourceInfo>
@@ -336,7 +338,7 @@ class CollectionComicSourceService(
                         delegate.sources.value.any { it.key == key.sourceKey && it.enabled },
                     ) { "Original source is unavailable" }
                 }
-                AppResult.Success(originalImage(key.sourceKey, originalImageKey))
+                AppResult.Success(originalImage(key.sourceKey, originalImageKey, key.id))
             }
         } catch (error: Exception) {
             AppResult.Failure(error.message.orEmpty(), error)

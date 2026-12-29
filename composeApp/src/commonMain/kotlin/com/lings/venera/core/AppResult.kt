@@ -1,5 +1,10 @@
 package com.lings.venera.core
 
+/** Preserve the original failure if cleanup also fails. */
+internal inline fun Throwable.runCleanup(block: () -> Unit) {
+    runCatching(block).onFailure(::addSuppressed)
+}
+
 sealed interface AppResult<out T> {
     data class Success<T>(
         val value: T,

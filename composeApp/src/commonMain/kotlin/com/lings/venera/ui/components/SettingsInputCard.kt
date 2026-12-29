@@ -25,7 +25,7 @@ fun SettingsInputCard(
     endActions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
+    Card(modifier = modifier.fillMaxWidth().focusSetting(title)) {
         Column {
             Row(
                 modifier =

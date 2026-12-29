@@ -90,10 +90,9 @@ class HeaderPolicyTest {
                         )
                     }
                     val layouts = mutableListOf<TextLayoutResult>()
-                    subtitle.config
-                        .getOrNull(SemanticsActions.GetTextLayoutResult)
-                        ?.action
-                        ?.invoke(layouts)
+                    val getLayout =
+                        assertNotNull(subtitle.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action)
+                    assertTrue(getLayout(layouts))
                     assertEquals(1, layouts.single().lineCount)
                     header.snapshot("header-$fontScale-${navigation ?: "root"}")
                 }

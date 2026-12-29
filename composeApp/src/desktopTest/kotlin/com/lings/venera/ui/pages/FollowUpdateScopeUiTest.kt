@@ -103,7 +103,7 @@ class FollowUpdateScopeUiTest {
                 assertFalse(scene.hasText("Favorites B"))
                 scene.click(getString(Res.string.confirm))
                 assertTrue(assertNotNull(result).first.allFolders)
-                assertEquals(24, result?.second)
+                assertEquals(24, result.second)
             }
         }
 

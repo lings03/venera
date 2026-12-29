@@ -132,7 +132,6 @@ import com.lings.venera.AppContainer
 import com.lings.venera.core.AppLogger
 import com.lings.venera.core.AppResult
 import com.lings.venera.core.getOrNull
-import com.lings.venera.data.ImageRepository
 import com.lings.venera.data.resolveReaderImageFile
 import com.lings.venera.generated.resources.Res
 import com.lings.venera.generated.resources.add_to_default_favorite_folder
@@ -300,11 +299,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -783,6 +784,7 @@ fun ComicDetailsPage(
             ComicDetailsAmbient(
                 cover = details?.cover ?: comic.cover,
                 sourceKey = comic.sourceKey,
+                comicId = comic.id,
                 listState = detailsListState,
                 height = padding.calculateTopPadding() + COMIC_DETAILS_AMBIENT_HEIGHT,
             )
@@ -1328,6 +1330,7 @@ fun ComicDetailsPage(
                                         AppImage(
                                             model = thumbnail,
                                             sourceKey = value.sourceKey,
+                                            comicId = value.comicId,
                                             contentDescription = value.title,
                                             modifier = Modifier.fillMaxSize(),
                                             contentScale = ContentScale.Crop,
@@ -1831,6 +1834,7 @@ internal fun ComicExtrasCard(
 @Composable
 private fun ComicDetailsAmbient(
     cover: String,
+    comicId: String,
     sourceKey: String,
     listState: LazyListState,
     height: Dp,
@@ -1850,6 +1854,7 @@ private fun ComicDetailsAmbient(
         AppImage(
             model = cover,
             sourceKey = sourceKey,
+            comicId = comicId,
             contentDescription = null,
             modifier = Modifier.fillMaxSize().blur(64.dp).graphicsLayer { alpha = 0.5F },
             contentScale = ContentScale.Crop,
@@ -2091,6 +2096,7 @@ private fun ComicDetailsHero(
                 AppImage(
                     model = cover,
                     sourceKey = sourceKey,
+                    comicId = key.id,
                     contentDescription = title,
                     modifier =
                         Modifier
@@ -2528,7 +2534,7 @@ fun ComicCoverViewer(
                     scope.launch {
                         val path =
                             container.imageRepository
-                                .loadThumbnail(details.sourceKey, details.cover)
+                                .loadThumbnail(details.sourceKey, details.cover, details.comicId)
                                 .getOrNull()
                                 ?.toPath()
                         if (path == null || !container.fileSystem.exists(path)) {
@@ -2563,7 +2569,7 @@ fun ComicCoverViewer(
                     scope.launch {
                         val path =
                             container.imageRepository
-                                .loadThumbnail(details.sourceKey, details.cover)
+                                .loadThumbnail(details.sourceKey, details.cover, details.comicId)
                                 .getOrNull()
                                 ?.toPath()
                         if (path == null || !container.platformServices.shareFile(path, null)) {
@@ -2580,7 +2586,7 @@ fun ComicCoverViewer(
             ZoomableImage(
                 model = details.cover,
                 sourceKey = details.sourceKey,
-                comicId = null,
+                comicId = details.comicId,
                 chapterId = null,
                 page = 1,
                 contentScale = coverContentScale,
@@ -3023,6 +3029,7 @@ private fun ReaderLoadingHero(
                 AppImage(
                     model = cover,
                     sourceKey = sourceKey,
+                    comicId = key.id,
                     contentDescription = title,
                     modifier =
                         Modifier
@@ -3073,7 +3080,7 @@ private fun ReaderScaffold(
     showEntryLoadingHero: Boolean,
     onChapterSelected: ((String, Boolean) -> Unit)? = null,
     onBack: () -> Unit,
-    onToggleFavorite: ((Int) -> Boolean)? = null,
+    onToggleFavorite: ((Int) -> Unit)? = null,
     onComments: (() -> Unit)? = null,
     embeddedComments: (@Composable (ReaderEmbeddedCommentsActions) -> Unit)? = null,
     onSettings: (() -> Unit)? = null,
@@ -3208,13 +3215,23 @@ private fun ReaderScaffold(
     val previousChapter = readerChapterTarget(chapters, chapterId, ReaderNavigationDirection.Previous)
     val nextChapter = readerChapterTarget(chapters, chapterId, ReaderNavigationDirection.Next)
     val imagePrefetchCoordinator =
-        remember(scope, container.imageRepository, sourceKey, comicId, chapterPageCache) {
-            ReaderImagePrefetchCoordinator(
-                scope = scope,
-                imageRepository = container.imageRepository,
-                sourceKey = sourceKey,
-                comicId = comicId,
-            )
+        if (sourceKey.isNullOrBlank() || sourceKey == "local" || comicId.isNullOrBlank()) {
+            null
+        } else {
+            val imageRepository = container.imageRepository
+            val sources by container.sourceService.sources.collectAsState()
+            val script = storedSettings.customImageProcessing.takeIf { storedSettings.enableCustomImageProcessing }
+            remember(scope, imageRepository, sourceKey, comicId, chapterPageCache, sources, script) {
+                ReaderImagePrefetchCoordinator(scope) { target ->
+                    imageRepository.prefetchReaderImage(
+                        sourceKey = sourceKey,
+                        imageKey = target.imageKey,
+                        comicId = comicId,
+                        chapterId = target.key.chapterId,
+                        page = target.key.page + 1,
+                    ) is AppResult.Success
+                }
+            }
         }
     val prefetchContext =
         remember(
@@ -3535,7 +3552,7 @@ private fun ReaderScaffold(
         }
     }
     DisposableEffect(imagePrefetchCoordinator) {
-        onDispose(imagePrefetchCoordinator::cancelAll)
+        onDispose { imagePrefetchCoordinator?.cancelAll() }
     }
     DisposableEffect(pageVisible, settings.enableTurnPageByVolumeKey) {
         if (pageVisible) {
@@ -3759,11 +3776,7 @@ private fun ReaderScaffold(
                                         longPressPosition = settings.longPressZoomPosition,
                                         quickCollectMode = settings.quickCollectImage,
                                         onQuickCollect =
-                                            if (settings.quickCollectImage != "No") {
-                                                { page -> onToggleFavorite?.invoke(page) }
-                                            } else {
-                                                null
-                                            },
+                                            onToggleFavorite.takeIf { settings.quickCollectImage != "No" },
                                         onPreviousChapter =
                                             if (previousChapter != null && onChapterSelected != null) {
                                                 { onChapterSelected(previousChapter.first, true) }
@@ -3821,11 +3834,7 @@ private fun ReaderScaffold(
                                         longPressPosition = settings.longPressZoomPosition,
                                         quickCollectMode = settings.quickCollectImage,
                                         onQuickCollect =
-                                            if (settings.quickCollectImage != "No") {
-                                                { page -> onToggleFavorite?.invoke(page) }
-                                            } else {
-                                                null
-                                            },
+                                            onToggleFavorite.takeIf { settings.quickCollectImage != "No" },
                                         onPreviousChapter =
                                             if (previousChapter != null && onChapterSelected != null) {
                                                 { onChapterSelected(previousChapter.first, true) }
@@ -4902,18 +4911,18 @@ internal fun readerPrefetchPagesToRetain(
     targets: Iterable<Int>,
 ): Set<Int> = (visiblePages + targets).toSet()
 
-private data class ReaderPrefetchImageKey(
+internal data class ReaderPrefetchImageKey(
     val chapterId: String,
     val page: Int,
 )
 
-private data class ReaderPrefetchImageTarget(
+internal data class ReaderPrefetchImageTarget(
     val key: ReaderPrefetchImageKey,
     val imageKey: String,
 )
 
 private data class ReaderPrefetchContext(
-    val coordinator: ReaderImagePrefetchCoordinator,
+    val coordinator: ReaderImagePrefetchCoordinator?,
     val chapterPageCache: ReaderChapterPageCache?,
     val chapters: List<Pair<String, String>>,
     val chapterId: String?,
@@ -4921,86 +4930,98 @@ private data class ReaderPrefetchContext(
     val initialDirection: ReaderNavigationDirection,
 )
 
-private class ReaderImagePrefetchCoordinator(
+internal class ReaderImagePrefetchCoordinator(
     private val scope: CoroutineScope,
-    private val imageRepository: ImageRepository,
-    sourceKey: String?,
-    comicId: String?,
+    private val nowMillis: () -> Long = ::now,
+    private val load: suspend (ReaderPrefetchImageTarget) -> Boolean,
 ) {
-    private val sourceKey = sourceKey?.takeIf { it.isNotBlank() && it != "local" }
-    private val comicId = comicId?.takeIf(String::isNotBlank)
     private val lock = Any()
-    private val jobs = mutableMapOf<ReaderPrefetchImageKey, Job>()
+    private val jobs = mutableMapOf<ReaderPrefetchImageTarget, Job>()
+
+    // Adjacent chapters extend the plan in stages. Remember recent successes in the active
+    // window so each extension and page turn only schedules the new images. Visible requests
+    // still go through the repository, even if a prefetched file has since been evicted.
+    private val completed = linkedMapOf<ReaderPrefetchImageTarget, Long>()
 
     fun update(
         enabled: Boolean,
         visiblePages: Set<ReaderPrefetchImageKey>,
         targets: List<ReaderPrefetchImageTarget>,
-        pruneStale: Boolean = true,
+        pruneOtherChapters: Boolean = true,
     ) {
-        val resolvedSourceKey = sourceKey
-        val resolvedComicId = comicId
-        if (!enabled || resolvedSourceKey == null || resolvedComicId == null) {
+        if (!enabled) {
             cancelAll()
             return
         }
 
-        if (pruneStale) {
-            val retainedPages = visiblePages + targets.map(ReaderPrefetchImageTarget::key)
+        // The current window is known immediately, even when the next chapter is still loading.
+        val currentChapter = visiblePages.firstOrNull()?.chapterId
+        if (pruneOtherChapters || currentChapter != null) {
+            val retained = targets.toHashSet()
+
+            fun stale(target: ReaderPrefetchImageTarget) =
+                (pruneOtherChapters || target.key.chapterId == currentChapter) &&
+                    target.key !in visiblePages && target !in retained
+
             val staleJobs =
                 synchronized(lock) {
-                    jobs.keys
-                        .filterNot(retainedPages::contains)
-                        .mapNotNull(jobs::remove)
+                    completed.keys.removeAll(::stale)
+                    jobs.keys.filter(::stale).mapNotNull(jobs::remove)
                 }
             staleJobs.forEach(Job::cancel)
         }
 
+        val now = nowMillis()
         targets.forEach { target ->
-            lateinit var job: Job
-            job =
-                scope.launch(start = CoroutineStart.LAZY) {
-                    try {
-                        imageRepository.prefetchReaderImage(
-                            sourceKey = resolvedSourceKey,
-                            imageKey = target.imageKey,
-                            comicId = resolvedComicId,
-                            chapterId = target.key.chapterId,
-                            page = target.key.page + 1,
-                        )
-                    } catch (throwable: Throwable) {
-                        if (throwable is CancellationException) throw throwable
-                        AppLogger.warning(
-                            "ReaderPrefetch",
-                            "Could not prefetch reader image ${target.key.page + 1} " +
-                                "from chapter ${target.key.chapterId}",
-                            throwable,
-                        )
-                    } finally {
-                        synchronized(lock) {
-                            if (jobs[target.key] === job) jobs.remove(target.key)
-                        }
-                    }
-                }
-            val accepted =
+            val job =
                 synchronized(lock) {
-                    if (jobs.containsKey(target.key)) {
-                        false
-                    } else {
-                        jobs[target.key] = job
-                        true
+                    if (target in jobs) return@synchronized null
+                    val finished = completed[target]
+                    if (finished != null && now - finished in 0L..PREFETCH_REUSE_MILLIS) return@synchronized null
+                    completed.remove(target)
+                    scope.launch(start = CoroutineStart.LAZY) { prefetch(target) }.also { jobs[target] = it }
+                }
+            job?.start()
+        }
+    }
+
+    private suspend fun prefetch(target: ReaderPrefetchImageTarget) {
+        val job = currentCoroutineContext().job
+        var loaded = false
+        try {
+            loaded = load(target)
+        } catch (throwable: Throwable) {
+            if (throwable is CancellationException) throw throwable
+            AppLogger.warning(
+                "ReaderPrefetch",
+                "Could not prefetch reader image ${target.key.page + 1} from chapter ${target.key.chapterId}",
+                throwable,
+            )
+        } finally {
+            synchronized(lock) {
+                if (jobs[target] === job) {
+                    jobs.remove(target)
+                    if (loaded && job.isActive) {
+                        completed[target] = nowMillis()
+                        if (completed.size > MAX_COMPLETED_PREFETCHES) completed.remove(completed.keys.first())
                     }
                 }
-            if (accepted) job.start() else job.cancel()
+            }
         }
     }
 
     fun cancelAll() {
         val activeJobs =
             synchronized(lock) {
+                completed.clear()
                 jobs.values.toList().also { jobs.clear() }
             }
         activeJobs.forEach(Job::cancel)
+    }
+
+    private companion object {
+        const val PREFETCH_REUSE_MILLIS = 120_000L
+        const val MAX_COMPLETED_PREFETCHES = 4 * 16 // Three preload windows plus promoted visible pages.
     }
 }
 
@@ -5044,11 +5065,11 @@ private fun ReaderImagePrefetchEffect(
                     scope = context.preloadScope,
                 )
             }
-        context.coordinator.update(
+        context.coordinator?.update(
             enabled = enabled,
             visiblePages = visibleKeys,
             targets = allTargets,
-            pruneStale = adjacentChapters.isEmpty(),
+            pruneOtherChapters = adjacentChapters.isEmpty(),
         )
         if (!enabled || chapterPageCache == null || adjacentChapters.isEmpty()) {
             return@LaunchedEffect
@@ -5082,11 +5103,11 @@ private fun ReaderImagePrefetchEffect(
                     )
                 }
             allTargets += adjacentTargets
-            context.coordinator.update(
+            context.coordinator?.update(
                 enabled = true,
                 visiblePages = visibleKeys,
                 targets = allTargets,
-                pruneStale = index == adjacentChapters.lastIndex,
+                pruneOtherChapters = index == adjacentChapters.lastIndex,
             )
         }
     }
@@ -6432,7 +6453,7 @@ private fun ReaderStatusInfo(
             timestamp = Clock.System.now()
         }
     }
-    val time = timestamp.toLocalDateTime(TimeZone.currentSystemDefault()).time
+    val time = timestamp.toLocalDateTime(TimeZoneContext.System.currentTimeZone()).time
     ReaderInfoText(
         text =
             buildString {
@@ -6514,10 +6535,10 @@ private fun toggleRemoteImageFavorite(
     pageIndex: Int,
     singleChapterName: String,
     chapterNameTemplate: String,
-): Boolean {
+) {
     val chapters = details.chapters?.all.orEmpty()
     val chapter = chapters.firstOrNull { it.id == chapterId }
-    return toggleImageFavorite(
+    toggleImageFavorite(
         container = container,
         comicId = details.comicId,
         sourceKey = details.sourceKey,
@@ -6544,11 +6565,11 @@ private fun toggleLocalImageFavorite(
     pageIndex: Int,
     singleChapterName: String,
     chapterNameTemplate: String,
-): Boolean {
+) {
     val entries = comic.localChapterEntries()
     val id = chapterId.orEmpty()
     val chapter = entries.firstOrNull { it.first == id }
-    return toggleImageFavorite(
+    toggleImageFavorite(
         container = container,
         comicId = comic.comicId,
         sourceKey = comic.sourceKey,
@@ -6583,8 +6604,8 @@ private fun toggleImageFavorite(
     imageKey: String,
     page: Int,
     chapterNameTemplate: String,
-): Boolean {
-    if (imageKey.isBlank()) return false
+) {
+    if (imageKey.isBlank()) return
     val repository = container.database.imageFavorites
     val existing = repository.get(comicId, sourceKey)
     val pages =
@@ -6644,7 +6665,6 @@ private fun toggleImageFavorite(
             ),
         )
     }
-    return adding
 }
 
 private fun ImageFavorite.favoritePages(chapterNameFallback: (Int) -> String): List<StoredFavoritePage> =

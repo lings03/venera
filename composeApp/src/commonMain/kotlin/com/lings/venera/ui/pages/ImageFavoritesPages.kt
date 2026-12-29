@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -109,9 +112,10 @@ import com.lings.venera.ui.components.TopBarNavigation
 import com.lings.venera.ui.components.appMenuItem
 import com.lings.venera.ui.vector
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonArray
@@ -198,8 +202,13 @@ fun ImageFavoritesPage(
         }
     val initialTimeFilter = remember { parseTimeFilter(implicitData[IMAGE_FAVORITES_TIME_FILTER_KEY]) }
     var timeMode by remember { mutableStateOf(initialTimeFilter.mode) }
-    var startDate by remember { mutableStateOf(initialTimeFilter.startDate) }
-    var endDate by remember { mutableStateOf(initialTimeFilter.endDate) }
+    val startDate = remember { TextFieldState(initialTimeFilter.startDate) }
+    val endDate = remember { TextFieldState(initialTimeFilter.endDate) }
+    LaunchedEffect(container) {
+        snapshotFlow { ImageFavoriteTimeFilter(timeMode, startDate.text.toString(), endDate.text.toString()) }
+            .drop(1)
+            .collect { persistTimeFilter(container, it) }
+    }
     var numberFilter by
         remember {
             mutableIntStateOf(
@@ -293,12 +302,12 @@ fun ImageFavoritesPage(
     val preparedItems = remember(items) { items.map { item -> PreparedImageFavorite(item) } }
     val queryVariants = remember(query) { ChineseConverter.searchVariants(query) }
     val customStart =
-        remember(timeMode, startDate) {
-            if (timeMode == "custom") parseDateMillis(startDate) else null
+        remember(timeMode, startDate.text) {
+            if (timeMode == "custom") parseDateMillis(startDate.text.toString()) else null
         }
     val customEnd =
-        remember(timeMode, endDate) {
-            if (timeMode == "custom") parseDateMillis(endDate)?.plus(DAY_MILLIS - 1) else null
+        remember(timeMode, endDate.text) {
+            if (timeMode == "custom") parseDateMillis(endDate.text.toString())?.plus(DAY_MILLIS - 1) else null
         }
     val cutoff =
         timeMode
@@ -483,7 +492,6 @@ fun ImageFavoritesPage(
                     title = stringResource(Res.string.time_filter),
                     onSelectedIndexChange = { index ->
                         timeMode = IMAGE_FAVORITE_TIME_MODES[index]
-                        scope.launch { persistTimeFilter(container, timeMode, startDate, endDate) }
                     },
                 )
                 AppDropdownPreference(
@@ -512,23 +520,15 @@ fun ImageFavoritesPage(
                 if (timeMode == "custom") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextField(
-                            value = startDate,
-                            onValueChange = { value ->
-                                startDate = value
-                                scope.launch { persistTimeFilter(container, timeMode, startDate, endDate) }
-                            },
+                            state = startDate,
                             label = stringResource(Res.string.start_time) + " (yyyy-MM-dd)",
-                            singleLine = true,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         TextField(
-                            value = endDate,
-                            onValueChange = { value ->
-                                endDate = value
-                                scope.launch { persistTimeFilter(container, timeMode, startDate, endDate) }
-                            },
+                            state = endDate,
                             label = stringResource(Res.string.end_time) + " (yyyy-MM-dd)",
-                            singleLine = true,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -1435,21 +1435,17 @@ private fun JsonObject.intValue(key: String): Int? = (this[key] as? JsonPrimitiv
 
 private fun JsonObject.booleanValue(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
 
-private fun parseTimeFilter(element: kotlinx.serialization.json.JsonElement?): InitialTimeFilter {
+private fun parseTimeFilter(element: kotlinx.serialization.json.JsonElement?): ImageFavoriteTimeFilter {
     val value = (element as? JsonPrimitive)?.contentOrNull.orEmpty()
     val parts = value.split(':')
-    if (parts.size != 2) return InitialTimeFilter("all", "", "")
-    val duration = parts[1].toLongOrNull() ?: return InitialTimeFilter("all", "", "")
+    if (parts.size != 2) return ImageFavoriteTimeFilter("all", "", "")
+    val duration = parts[1].toLongOrNull() ?: return ImageFavoriteTimeFilter("all", "", "")
     val end = parts[0].takeUnless { it == "null" }?.toLongOrNull()
     if (end != null && duration > 0) {
-        val startDate =
-            Instant
-                .fromEpochMilliseconds(
-                    end - duration,
-                ).toLocalDateTime(TimeZone.currentSystemDefault())
-                .date
-        val endDate = Instant.fromEpochMilliseconds(end).toLocalDateTime(TimeZone.currentSystemDefault()).date
-        return InitialTimeFilter("custom", startDate.toString(), endDate.toString())
+        val zone = TimeZoneContext.System.currentTimeZone()
+        val startDate = Instant.fromEpochMilliseconds(end - duration).toLocalDateTime(zone).date
+        val endDate = Instant.fromEpochMilliseconds(end).toLocalDateTime(zone).date
+        return ImageFavoriteTimeFilter("custom", startDate.toString(), endDate.toString())
     }
     val mode =
         when (duration / DAY_MILLIS) {
@@ -1459,15 +1455,14 @@ private fun parseTimeFilter(element: kotlinx.serialization.json.JsonElement?): I
             365L -> "year"
             else -> "all"
         }
-    return InitialTimeFilter(mode, "", "")
+    return ImageFavoriteTimeFilter(mode, "", "")
 }
 
 private suspend fun persistTimeFilter(
     container: AppContainer,
-    mode: String,
-    startDate: String,
-    endDate: String,
+    filter: ImageFavoriteTimeFilter,
 ) {
+    val (mode, startDate, endDate) = filter
     val value =
         if (mode == "custom") {
             val start = parseDateMillis(startDate) ?: return
@@ -1486,7 +1481,7 @@ private suspend fun persistTimeFilter(
 
 private fun parseDateMillis(value: String): Long? =
     runCatching {
-        LocalDate.parse(value).atStartOfDayIn(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+        LocalDate.parse(value).atStartOfDayIn(TimeZoneContext.System.currentTimeZone()).toEpochMilliseconds()
     }.getOrNull()
 
 private fun String.timeDays(): Long =
@@ -1544,7 +1539,7 @@ private data class FavoritePageKey(
     val page: Int,
 )
 
-private data class InitialTimeFilter(
+private data class ImageFavoriteTimeFilter(
     val mode: String,
     val startDate: String,
     val endDate: String,

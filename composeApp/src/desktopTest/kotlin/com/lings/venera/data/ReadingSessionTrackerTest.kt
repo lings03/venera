@@ -2,17 +2,20 @@ package com.lings.venera.data
 
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.toInstant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ReadingSessionTrackerTest {
-    private val zone = TimeZone.of("Asia/Singapore")
+    private val zone = TimeZoneContext.System.get("Asia/Singapore")
 
     private fun at(day: Int, hour: Int, minute: Int, second: Int = 0): Long =
-        LocalDateTime(2026, 11, day, hour, minute, second).toInstant(zone).toEpochMilliseconds()
+        LocalDateTime(2026, 11, day, hour, minute, second)
+            .toInstant(zone, TransitionHandler.USE_OFFSET_BEFORE)
+            .toEpochMilliseconds()
 
     private fun tracker() = ReadingSessionTracker(timeZone = { zone })
 

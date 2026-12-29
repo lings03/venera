@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -219,6 +220,7 @@ private fun CollectionRow(
                     AppImage(
                         model = cover.cover,
                         sourceKey = cover.key.sourceKey,
+                        comicId = cover.key.id,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
@@ -247,17 +249,17 @@ internal fun CollectionNameDialog(
     onDismissRequest: () -> Unit,
     onCreate: suspend (String) -> AppResult<Unit>,
 ) {
-    var name by remember { mutableStateOf("") }
+    val name = remember { TextFieldState() }
     CollectionMutationDialog(
         title = stringResource(Res.string.collection_create),
         confirmLabel = stringResource(Res.string.collection_create),
-        valid = name.isNotBlank(),
+        valid = name.text.isNotBlank(),
         onDismissRequest = onDismissRequest,
-        onConfirm = { onCreate(name.trim()) },
+        onConfirm = { onCreate(name.text.toString().trim()) },
     ) { busy ->
         TextField(
-            value = name,
-            onValueChange = { if (!busy) name = it },
+            state = name,
+            enabled = !busy,
             label = stringResource(Res.string.collection_name),
             modifier = Modifier.fillMaxWidth().testTag("collection-name"),
         )
@@ -308,8 +310,12 @@ internal fun CollectionEditor(
 ) {
     // Cache refreshes and concurrent edits must not silently overwrite a user's draft.
     val original = remember(collection.id) { collection }
-    var name by remember(collection.id) { mutableStateOf(collection.name) }
+    val name = remember(collection.id) { TextFieldState(collection.name) }
     var members by remember(collection.id) { mutableStateOf(collection.members) }
+    val labels =
+        remember(collection.id) {
+            collection.members.associateTo(mutableMapOf()) { it.id to TextFieldState(it.label) }
+        }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
@@ -325,14 +331,15 @@ internal fun CollectionEditor(
         isContentScrolled = listState.canScrollBackward,
         actions = {
             IconButton(
-                enabled = !busy && !conflict && name.isNotBlank(),
+                enabled = !busy && !conflict && name.text.isNotBlank(),
                 onClick = {
-                    if (!busy && !conflict && name.isNotBlank()) {
+                    if (!busy && !conflict && name.text.isNotBlank()) {
                         busy = true
                         failed = false
                         scope.launch {
                             try {
-                                when (onSave(name.trim(), members, original.revision)) {
+                                val draft = members.map { it.copy(label = labels.getValue(it.id).text.toString()) }
+                                when (onSave(name.text.toString().trim(), draft, original.revision)) {
                                     is AppResult.Success -> onBack()
                                     is AppResult.Failure -> failed = true
                                 }
@@ -366,8 +373,8 @@ internal fun CollectionEditor(
             item(key = "name") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextField(
-                        value = name,
-                        onValueChange = { if (!busy) name = it },
+                        state = name,
+                        enabled = !busy,
                         label = stringResource(Res.string.collection_name),
                         modifier = Modifier.fillMaxWidth().testTag("collection-name"),
                     )
@@ -456,15 +463,8 @@ internal fun CollectionEditor(
                         }
                     }
                     TextField(
-                        value = member.label,
-                        onValueChange = { label ->
-                            if (!busy) {
-                                members =
-                                    members.map { current ->
-                                        if (current.id == member.id) current.copy(label = label) else current
-                                    }
-                            }
-                        },
+                        state = labels.getValue(member.id),
+                        enabled = !busy,
                         label = stringResource(Res.string.collection_member_label),
                         modifier =
                             Modifier
@@ -491,7 +491,9 @@ internal fun CollectionEditor(
             val original = reference.key.sourceKey != COLLECTION_SOURCE_KEY
             val duplicate = members.any { it.reference.key == reference.key }
             if (original && !duplicate) {
-                members = members + newCollectionMember(reference)
+                val member = newCollectionMember(reference)
+                labels[member.id] = TextFieldState(member.label)
+                members = members + member
             }
             picking = false
         }
@@ -504,6 +506,7 @@ internal fun CollectionEditor(
             onDismissRequest = { removing = null },
             onConfirm = {
                 members = members.filterNot { it.id == member.id }
+                labels.remove(member.id)
                 removing = null
                 AppResult.Success(Unit)
             },

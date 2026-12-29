@@ -730,24 +730,6 @@ class ReadLaterRepository(
     }
 }
 
-data class HomeImageFavoriteStatistics(
-    val itemCount: Long = 0,
-    val favoritePageCount: Int = 0,
-    val entries: List<HomeImageFavoriteStatisticEntry> = emptyList(),
-)
-
-data class HomeImageFavoriteStatisticEntry(
-    val label: String,
-    val count: Int,
-)
-
-private data class HomeImageFavoriteStatisticsRow(
-    val title: String,
-    val author: String?,
-    val tags: List<String>,
-    val chapters: JsonArray,
-)
-
 class ImageFavoritesRepository(
     private val database: VeneraDatabase,
 ) {
@@ -800,26 +782,6 @@ class ImageFavoritesRepository(
 
     fun countNow(): Long = database.imageFavoritesQueries.countImageFavorites().executeAsOne()
 
-    fun homeStatistics(displayType: Int): Flow<HomeImageFavoriteStatistics> =
-        homeStatisticsQuery(displayType)
-            .asFlow()
-            .mapToList(Dispatchers.Default)
-            .map { rows -> rows.toHomeStatistics(displayType) }
-            .flowOn(Dispatchers.Default)
-
-    fun homeStatisticsNow(displayType: Int): HomeImageFavoriteStatistics =
-        homeStatisticsQuery(displayType).executeAsList().toHomeStatistics(displayType)
-
-    private fun homeStatisticsQuery(displayType: Int) =
-        database.imageFavoritesQueries.selectImageFavoriteHomeStatistics { title, author, tagsJson, chaptersJson ->
-            HomeImageFavoriteStatisticsRow(
-                title = title,
-                author = author,
-                tags = if (displayType == 1 || displayType == 2) emptyList() else decodeStringList(tagsJson),
-                chapters = decodeJsonArray(chaptersJson),
-            )
-        }
-
     fun put(item: ImageFavorite) {
         database.imageFavoritesQueries.upsertImageFavorite(
             comic_id = item.comicId,
@@ -844,44 +806,6 @@ class ImageFavoritesRepository(
         database.imageFavoritesQueries.clearImageFavorites()
     }
 }
-
-private fun List<HomeImageFavoriteStatisticsRow>.toHomeStatistics(displayType: Int): HomeImageFavoriteStatistics {
-    val pageCounts = map(HomeImageFavoriteStatisticsRow::favoritePageCount)
-    val statistics =
-        when (displayType) {
-            1 -> {
-                mapNotNull(HomeImageFavoriteStatisticsRow::author)
-                    .filter(String::isNotBlank)
-                    .groupingBy(String::lowercase)
-                    .eachCount()
-            }
-
-            2 -> {
-                mapIndexed { index, row -> row.title to pageCounts[index] }.toMap()
-            }
-
-            else -> {
-                flatMap(HomeImageFavoriteStatisticsRow::tags).groupingBy(String::lowercase).eachCount()
-            }
-        }
-    return HomeImageFavoriteStatistics(
-        itemCount = size.toLong(),
-        favoritePageCount = pageCounts.sum(),
-        entries =
-            statistics.entries
-                .sortedByDescending { entry -> entry.value }
-                .take(HOME_IMAGE_FAVORITE_STATISTIC_LIMIT)
-                .map { entry -> HomeImageFavoriteStatisticEntry(entry.key, entry.value) },
-    )
-}
-
-private fun HomeImageFavoriteStatisticsRow.favoritePageCount(): Int =
-    chapters.sumOf { chapterElement ->
-        val chapter = chapterElement as? JsonObject ?: return@sumOf 0
-        (chapter["imageFavorites"] as? JsonArray)?.size ?: 0
-    }
-
-private const val HOME_IMAGE_FAVORITE_STATISTIC_LIMIT = 8
 
 class DownloadsRepository(
     private val database: VeneraDatabase,
@@ -958,6 +882,14 @@ class SourceStateRepository(
 ) {
     private val mutableChanges = MutableStateFlow(0L)
     val changes: StateFlow<Long> = mutableChanges.asStateFlow()
+
+    val count: Flow<Long> =
+        database.sourcesQueries
+            .countComicSources()
+            .asFlow()
+            .mapToOne(Dispatchers.Default)
+
+    fun countNow(): Long = database.sourcesQueries.countComicSources().executeAsOne()
 
     val sources: Flow<List<StoredComicSource>> =
         database.sourcesQueries
@@ -1089,6 +1021,12 @@ class CacheEntryRepository(
             .executeAsList()
             .map(Cache_entry::toModel)
 
+    internal fun evictionCandidates(limit: Long, offset: Long): List<CacheEntry> =
+        database.cacheQueries
+            .selectCacheEvictionCandidates(limit, offset)
+            .executeAsList()
+            .map(Cache_entry::toModel)
+
     fun totalSize(): Long = database.cacheQueries.sumCacheSize().executeAsOne()
 
     fun put(entry: CacheEntry) {
@@ -1110,6 +1048,10 @@ class CacheEntryRepository(
 
     fun remove(key: String) {
         database.cacheQueries.deleteCacheEntry(key)
+    }
+
+    internal fun removeAll(keys: List<String>) {
+        if (keys.isNotEmpty()) database.transaction { keys.forEach(::remove) }
     }
 
     fun clear() {

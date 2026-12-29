@@ -50,6 +50,7 @@ import com.lings.venera.generated.resources.close_window
 import com.lings.venera.generated.resources.maximize_window
 import com.lings.venera.generated.resources.minimize_window
 import com.lings.venera.generated.resources.restore_window
+import com.lings.venera.ui.LocalVisualEffectsEnabled
 import com.lings.venera.ui.LocalWindowBackdropEnabled
 import com.lings.venera.ui.LocalWindowDragAreaHost
 import com.lings.venera.ui.LocalWindowFrameActive
@@ -72,9 +73,10 @@ internal fun FrameWindowScope.DesktopWindowFrame(
 ) {
     val surface = MiuixTheme.colorScheme.surface
     val isFullScreen =
-        remember(window, state.size) {
-            runCatching { window.graphicsConfiguration.device.fullScreenWindow === window }.getOrDefault(false)
-        }
+        state.placement == WindowPlacement.Fullscreen ||
+            remember(window, state.size, state.placement) {
+                runCatching { window.graphicsConfiguration.device.fullScreenWindow === window }.getOrDefault(false)
+            }
     val isMaximized = state.placement == WindowPlacement.Maximized
     val toggleMaximize = {
         state.placement =
@@ -85,7 +87,8 @@ internal fun FrameWindowScope.DesktopWindowFrame(
             }
     }
     val currentToggleMaximize by rememberUpdatedState(toggleMaximize)
-    val systemBackdropEnabled = systemBackdropController.isActive && !isFullScreen
+    val visualEffects = LocalVisualEffectsEnabled.current && !systemBackdropController.reduceTransparency
+    val systemBackdropEnabled = systemBackdropController.isActive && !isFullScreen && visualEffects
     val chromeColor = windowChromeMaterialColor(systemBackdropEnabled)
 
     SideEffect {
@@ -116,6 +119,7 @@ internal fun FrameWindowScope.DesktopWindowFrame(
     val windowScope = this
     val framedContent: @Composable () -> Unit = {
         CompositionLocalProvider(
+            LocalVisualEffectsEnabled provides visualEffects,
             LocalWindowBackdropEnabled provides systemBackdropEnabled,
             LocalWindowFrameActive provides !isFullScreen,
             LocalWindowFrameRounded provides !isFullScreen,

@@ -3,6 +3,7 @@ package com.lings.venera.platform
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.lings.venera.core.AppLogger
+import com.lings.venera.core.runCleanup
 import com.lings.venera.data.VeneraDatabaseSchema
 import dev.datlag.kcef.KCEF
 import kotlinx.coroutines.Dispatchers
@@ -219,7 +220,7 @@ class DesktopPlatformServices(
                 }
                 path.toString()
             }.onFailure { throwable ->
-                runCatching { if (fileSystem.exists(temporary)) fileSystem.delete(temporary) }
+                throwable.runCleanup { fileSystem.delete(temporary) }
                 AppLogger.warning("Export", "Could not save the selected file", throwable)
             }.getOrNull()
         }
@@ -392,7 +393,9 @@ class DesktopPlatformServices(
 
     override fun close() {
         fullScreenWindow?.let { window ->
-            runCatching { window.graphicsConfiguration.device.fullScreenWindow = null }
+            runCatching { window.graphicsConfiguration.device.fullScreenWindow = null }.onFailure { throwable ->
+                AppLogger.warning("Window", "Failed to leave full screen", throwable)
+            }
         }
         if (webViewRuntimeStarted) {
             runCatching { KCEF.disposeBlocking() }

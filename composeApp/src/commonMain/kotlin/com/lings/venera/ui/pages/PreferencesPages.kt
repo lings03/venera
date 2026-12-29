@@ -7,8 +7,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -78,6 +79,7 @@ import com.lings.venera.generated.resources.display
 import com.lings.venera.generated.resources.display_mode_of_comic_list
 import com.lings.venera.generated.resources.display_mode_of_comic_tile
 import com.lings.venera.generated.resources.display_time_battery_info_in_reader
+import com.lings.venera.generated.resources.dns_overrides
 import com.lings.venera.generated.resources.dns_overrides_one_host_address_per_line
 import com.lings.venera.generated.resources.double_tap_to_zoom
 import com.lings.venera.generated.resources.download_threads
@@ -130,6 +132,7 @@ import com.lings.venera.generated.resources.palette_style
 import com.lings.venera.generated.resources.press_position
 import com.lings.venera.generated.resources.previous_and_next_chapters
 import com.lings.venera.generated.resources.previous_chapter_only
+import com.lings.venera.generated.resources.proxy
 import com.lings.venera.generated.resources.proxy_system_direct_host_port
 import com.lings.venera.generated.resources.quick_collect_image
 import com.lings.venera.generated.resources.rainbow
@@ -222,7 +225,10 @@ import com.lings.venera.ui.components.SectionTitle
 import com.lings.venera.ui.components.SettingsInputCard
 import com.lings.venera.ui.components.SettingsSlider
 import com.lings.venera.ui.components.SettingsSwitch
+import com.lings.venera.ui.components.clearResolvedImageModels
+import com.lings.venera.ui.components.focusSetting
 import com.lings.venera.ui.components.rememberSettingsCoroutineScope
+import com.lings.venera.ui.components.rememberSettingsListState
 import com.lings.venera.ui.components.rememberSettingsSliderState
 import com.lings.venera.ui.vector
 import com.lings.venera.usesMonetColors
@@ -303,10 +309,11 @@ private fun ReaderSettingsContent(
     val screensPerMinute = stringResource(Res.string.screens_per_minute, VALUE_PLACEHOLDER)
     val autoScrollSpeedRange =
         READER_AUTO_SCROLL_SPEED_RANGE.first.toFloat()..READER_AUTO_SCROLL_SPEED_RANGE.last.toFloat()
-    val listState = rememberLazyListState()
-    var customImageProcessing by remember(globalSettings.customImageProcessing) {
-        mutableStateOf(globalSettings.customImageProcessing)
-    }
+    val listState = rememberSettingsListState()
+    val customImageProcessing =
+        remember(globalSettings.customImageProcessing) {
+            TextFieldState(globalSettings.customImageProcessing)
+        }
     var confirmClearReaderSettings by remember { mutableStateOf(false) }
     var choosingImageSaveDirectory by remember { mutableStateOf(false) }
     val comicSpecific = globalSettings.isComicReaderSettingsEnabled(comicId, sourceKey)
@@ -320,7 +327,7 @@ private fun ReaderSettingsContent(
                 else -> Res.string.clear_specific_reader_settings_for_this_device
             },
         )
-    val canSaveCustomImageProcessing = customImageProcessing != globalSettings.customImageProcessing
+    val canSaveCustomImageProcessing = !customImageProcessing.text.contentEquals(globalSettings.customImageProcessing)
 
     suspend fun saveReaderSetting(key: String, value: JsonElement) {
         container.settingsStore.update { current ->
@@ -336,7 +343,7 @@ private fun ReaderSettingsContent(
         if (!canSaveCustomImageProcessing) return
         scope.launch {
             container.settingsStore.update { current ->
-                current.copy(customImageProcessing = customImageProcessing)
+                current.copy(customImageProcessing = customImageProcessing.text.toString())
             }
         }
     }
@@ -479,6 +486,7 @@ private fun ReaderSettingsContent(
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     ArrowPreference(
+                        modifier = Modifier.focusSetting(stringResource(Res.string.reader_image_save_directory)),
                         title = stringResource(Res.string.reader_image_save_directory),
                         summary =
                             listOf(
@@ -853,12 +861,10 @@ private fun ReaderSettingsContent(
                             },
                         ) {
                             TextField(
-                                value = customImageProcessing,
-                                onValueChange = { customImageProcessing = it },
+                                state = customImageProcessing,
                                 modifier = Modifier.fillMaxWidth(),
                                 label = stringResource(Res.string.javascript),
-                                minLines = 3,
-                                maxLines = 10,
+                                lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 10),
                                 textStyle = MiuixTheme.textStyles.body2.copy(fontFamily = FontFamily.Monospace),
                                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                             )
@@ -879,7 +885,7 @@ fun GeneralSettingsPage(
     val settings by container.settingsStore.settings.collectAsState()
     val availableAppUpdate by container.appUpdateService.availableUpdate.collectAsState()
     val scope = rememberSettingsCoroutineScope()
-    val listState = rememberLazyListState()
+    val listState = rememberSettingsListState()
     var message by remember { mutableStateOf<String?>(null) }
     var pendingRetention by remember { mutableStateOf<Int?>(null) }
     var checkingAppUpdate by remember { mutableStateOf(false) }
@@ -971,6 +977,7 @@ fun GeneralSettingsPage(
                         scope.launch { container.settingsStore.update { it.copy(checkUpdateOnStart = checked) } }
                     }
                     ArrowPreference(
+                        modifier = Modifier.focusSetting(stringResource(Res.string.check_for_updates)),
                         title =
                             if (checkingAppUpdate) {
                                 localizedString(
@@ -1018,12 +1025,14 @@ fun GeneralSettingsPage(
                     )
                     availableAppUpdate?.let { update ->
                         ArrowPreference(
+                            modifier = Modifier.focusSetting(stringResource(Res.string.open_release_page)),
                             title = stringResource(Res.string.open_release_page),
                             summary = update.name ?: update.version,
                             onClick = { container.platformServices.openUrl(update.releaseUrl) },
                         )
                     }
                     ArrowPreference(
+                        modifier = Modifier.focusSetting(stringResource(Res.string.check_comic_source_updates)),
                         title =
                             if (checkingSourceUpdates) {
                                 localizedString(
@@ -1115,10 +1124,11 @@ fun NetworkSettingsPage(
     onOpenRepositories: () -> Unit,
 ) {
     val settings by container.settingsStore.settings.collectAsState()
-    var proxy by remember(settings.proxy) { mutableStateOf(settings.proxy) }
-    var dnsOverrides by remember(settings.dnsOverrides) {
-        mutableStateOf(settings.dnsOverrides.entries.joinToString("\n") { (host, address) -> "$host=$address" })
-    }
+    val proxy = remember(settings.proxy) { TextFieldState(settings.proxy) }
+    val dnsOverrides =
+        remember(settings.dnsOverrides) {
+            TextFieldState(settings.dnsOverrides.entries.joinToString("\n") { (host, address) -> "$host=$address" })
+        }
     var message by remember { mutableStateOf<String?>(null) }
     var confirmClearCache by remember { mutableStateOf(false) }
     var cacheUsedBytes by remember { mutableStateOf<Long?>(null) }
@@ -1129,9 +1139,13 @@ fun NetworkSettingsPage(
             runCatching { withContext(Dispatchers.Default) { container.database.cache.totalSize() } }.getOrNull()
     }
     val downloadThreadsSliderState = rememberSettingsSliderState(settings.downloadThreads.toFloat(), scope)
-    val listState = rememberLazyListState()
-    val normalizedProxy = proxy.trim().ifBlank { "system" }
-    val dnsDraft = remember(dnsOverrides) { parseDnsOverridesDraft(dnsOverrides) }
+    val listState = rememberSettingsListState()
+    val normalizedProxy =
+        proxy.text
+            .toString()
+            .trim()
+            .ifBlank { "system" }
+    val dnsDraft = remember(dnsOverrides.text) { parseDnsOverridesDraft(dnsOverrides.text.toString()) }
     val canSaveNetworkSettings =
         dnsDraft.invalidLine != null ||
             normalizedProxy != settings.proxy ||
@@ -1175,6 +1189,7 @@ fun NetworkSettingsPage(
                         container.database.cache,
                     )
                 }.onSuccess {
+                    clearResolvedImageModels()
                     message = getString(Res.string.cache_cleared)
                     cacheRevision++
                 }.onFailure { throwable ->
@@ -1224,20 +1239,17 @@ fun NetworkSettingsPage(
                         },
                     ) {
                         TextField(
-                            value = proxy,
-                            onValueChange = { proxy = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            state = proxy,
+                            modifier = Modifier.fillMaxWidth().focusSetting(stringResource(Res.string.proxy)),
                             label = stringResource(Res.string.proxy_system_direct_host_port),
-                            singleLine = true,
+                            lineLimits = TextFieldLineLimits.SingleLine,
                             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                         )
                         TextField(
-                            value = dnsOverrides,
-                            onValueChange = { dnsOverrides = it },
-                            modifier = Modifier.fillMaxWidth(),
+                            state = dnsOverrides,
+                            modifier = Modifier.fillMaxWidth().focusSetting(stringResource(Res.string.dns_overrides)),
                             label = stringResource(Res.string.dns_overrides_one_host_address_per_line),
-                            minLines = 3,
-                            maxLines = 8,
+                            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 8),
                             textStyle = MiuixTheme.textStyles.body2.copy(fontFamily = FontFamily.Monospace),
                             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                         )
@@ -1297,6 +1309,7 @@ fun NetworkSettingsPage(
                         },
                     )
                     ArrowPreference(
+                        modifier = Modifier.focusSetting(stringResource(Res.string.storage_path_for_local_comics)),
                         title = stringResource(Res.string.storage_path_for_local_comics),
                         summary = container.localLibrary.rootDirectory.toString(),
                         onClick = {
@@ -1343,6 +1356,7 @@ fun NetworkSettingsPage(
                         },
                     )
                     BasicComponent(
+                        modifier = Modifier.focusSetting(stringResource(Res.string.clear_cache)),
                         title = stringResource(Res.string.clear_cache),
                         summary = cacheUsedBytes?.let { stringResource(Res.string.cache_used, formatCacheSize(it)) },
                         endActions = {
@@ -1369,7 +1383,7 @@ fun AppearanceSettingsPage(
     val settings by container.settingsStore.settings.collectAsState()
     val scope = rememberSettingsCoroutineScope()
     val comicTileScaleSliderState = rememberSettingsSliderState(settings.comicTileScale.toFloat(), scope)
-    val listState = rememberLazyListState()
+    val listState = rememberSettingsListState()
     val paletteValues =
         listOf(
             "tonalSpot",

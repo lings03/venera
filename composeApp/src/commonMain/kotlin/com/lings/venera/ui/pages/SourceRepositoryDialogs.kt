@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -284,11 +286,11 @@ internal fun SourceRepositoryEditorDialog(
     onDismissRequest: () -> Unit,
     onSave: suspend (name: String, url: String) -> AppResult<SourceRepository>,
 ) {
-    var name by remember(repository?.id) { mutableStateOf(repository?.name.orEmpty()) }
-    var url by remember(repository?.id) { mutableStateOf(repository?.url.orEmpty()) }
+    val name = remember(repository?.id) { TextFieldState(repository?.name.orEmpty()) }
+    val url = remember(repository?.id) { TextFieldState(repository?.url.orEmpty()) }
     var confirmUrlChange by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember(name.text, url.text) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun save() {
@@ -297,7 +299,7 @@ internal fun SourceRepositoryEditorDialog(
         error = null
         scope.launch {
             try {
-                when (val result = onSave(name.trim(), url.trim())) {
+                when (val result = onSave(name.text.toString().trim(), url.text.toString().trim())) {
                     is AppResult.Success -> {
                         onDismissRequest()
                     }
@@ -324,7 +326,7 @@ internal fun SourceRepositoryEditorDialog(
             repository == null -> Res.string.source_repository_add
             else -> Res.string.source_repository_edit
         }
-    val urlChanged = repository != null && canonicalSourceUrl(repository.url) != canonicalSourceUrl(url)
+    val urlChanged = repository != null && canonicalSourceUrl(repository.url) != canonicalSourceUrl(url.text.toString())
     AppDialog(
         show = true,
         title = stringResource(title),
@@ -332,7 +334,7 @@ internal fun SourceRepositoryEditorDialog(
         dismissText = stringResource(Res.string.cancel),
         dismissEnabled = !busy,
         confirmText = stringResource(Res.string.save),
-        confirmEnabled = !busy && name.isNotBlank() && url.isNotBlank(),
+        confirmEnabled = !busy && name.text.isNotBlank() && url.text.isNotBlank(),
         onConfirm = {
             if (urlChanged && !confirmUrlChange) {
                 confirmUrlChange = true
@@ -347,27 +349,22 @@ internal fun SourceRepositoryEditorDialog(
                     stringResource(Res.string.source_repository_change_url_warning),
                     color = MiuixTheme.colorScheme.onSurface,
                 )
-                SourceRepositoryLocation(stringResource(Res.string.source_repository_index_url), url.trim())
+                SourceRepositoryLocation(
+                    stringResource(Res.string.source_repository_index_url),
+                    url.text.toString().trim(),
+                )
             } else {
                 TextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        error = null
-                    },
+                    state = name,
                     enabled = !busy,
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     label = stringResource(Res.string.source_repository_name),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 TextField(
-                    value = url,
-                    onValueChange = {
-                        url = it
-                        error = null
-                    },
+                    state = url,
                     enabled = !busy,
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     label = stringResource(Res.string.source_repository_index_url),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                     modifier = Modifier.fillMaxWidth(),

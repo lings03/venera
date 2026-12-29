@@ -526,7 +526,13 @@ internal class SourceTestScene(
         // the rendered width. Check actual glyph extents, as the other UI layout tests do.
         val input = observed.layoutInput
         val layout =
-            TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection, cacheSize = 0).measure(
+            TextMeasurer(
+                input.fontFamilyResolver,
+                input.defaultLocaleList,
+                input.density,
+                input.layoutDirection,
+                cacheSize = 0,
+            ).measure(
                 text = input.text,
                 style = input.style,
                 overflow = input.overflow,
@@ -610,7 +616,7 @@ internal class SourceTestScene(
         repeat(12) {
             if (hasText(text)) return
             val scroll = nodes().firstNotNullOf { it.config.getOrNull(SemanticsActions.ScrollBy)?.action }
-            scroll(0f, 180f)
+            assertTrue(scroll(0f, 180f))
             advance()
         }
         assertTrue(hasText(text), "Could not scroll to '$text'")
@@ -623,7 +629,7 @@ internal class SourceTestScene(
                 return
             }
             val scroll = nodes().firstNotNullOf { it.config.getOrNull(SemanticsActions.ScrollBy)?.action }
-            scroll(0f, 120f)
+            assertTrue(scroll(0f, 120f))
             advance()
         }
         val node = assertNotNull(nodes().firstOrNull { it.sourceText(text) })

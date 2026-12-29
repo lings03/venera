@@ -35,6 +35,11 @@ plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
+// The build normally uses JDK 25. Older IDE Gradle JVMs lack the Class-File API.
+if (JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_24)) {
+    apply(from = "gradle/sqldelight-compat.gradle.kts")
+}
+
 include(":androidApp")
 include(":composeApp")
 include(":desktopApp")

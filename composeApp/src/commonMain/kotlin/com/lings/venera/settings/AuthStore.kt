@@ -27,7 +27,7 @@ class AuthStore(
     private var data = JsonObject(emptyMap())
 
     val hasPin: Boolean
-        get() = data.string("pinHash")?.length == 64
+        get() = data.hasStoredPin()
 
     suspend fun load() =
         withContext(Dispatchers.Default) {
@@ -104,5 +104,7 @@ class AuthStore(
             AppLogger.warning("Auth", "Failed to load ${path.name}", throwable)
         }.isSuccess
 }
+
+internal fun JsonObject.hasStoredPin(): Boolean = string("pinHash")?.length == 64
 
 private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull

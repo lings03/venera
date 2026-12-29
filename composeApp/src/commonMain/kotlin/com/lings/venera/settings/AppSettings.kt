@@ -10,14 +10,13 @@ import com.lings.venera.source.SourceRepository
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 @Serializable
 data class AppSettings(
     val comicDisplayMode: String = "brief",
     val explorePageDisplayModes: Map<String, String> = emptyMap(),
     val favoriteFolderDisplayModes: Map<String, String> = emptyMap(),
+    val homeSectionModes: Map<String, String> = emptyMap(),
     val comicTileScale: Double = 1.0,
     val color: String = "white",
     @SerialName("theme_mode") val themeMode: String = "system",
@@ -165,49 +164,47 @@ fun AppSettings.normalized(): AppSettings =
         proxy = proxy.normalizeProxyValue(),
         historyRetentionDays = historyRetentionDays.coerceAtLeast(0),
         blockedTags = blockedTags.map(BlockedTags::normalize).filter(String::isNotEmpty).distinct(),
-        autoPageTurningInterval = autoPageTurningInterval.coerceIn(1, 20),
-        readerMode =
-            ReaderMode.entries
-                .firstOrNull { mode -> mode.storageValue.equals(readerMode, ignoreCase = true) }
-                ?.storageValue
-                ?: ReaderMode.GalleryLeftToRight.storageValue,
-        readerBackgroundMode = readerBackgroundMode.canonical("system", "system", "light", "dark", "gray", "sepia"),
-        readerNightFilter = readerNightFilter.canonical("off", "off", "warm", "dim", "red"),
-        readerNightFilterIntensity = readerNightFilterIntensity.coerceIn(0, 100),
-        readerPageMargin = readerPageMargin.coerceIn(0, MAX_READER_PAGE_MARGIN),
         readerPairingShifts = readerPairingShifts.normalizePairingShifts(),
-        readerScreenPicNumberForLandscape = readerScreenPicNumberForLandscape.coerceIn(1, 5),
-        readerScreenPicNumberForPortrait = readerScreenPicNumberForPortrait.coerceIn(1, 5),
         language = language.normalizeLanguageValue(),
         cacheSize = cacheSize.coerceIn(128, 131_072),
         downloadThreads = downloadThreads.coerceIn(1, 32),
         sameWorkLinks = normalizeSameWorkLinks(sameWorkLinks),
         comicCollections = normalizeComicCollections(comicCollections),
-        longPressZoomPosition = longPressZoomPosition.canonical("press", "press", "center"),
-        quickCollectImage = quickCollectImage.canonicalQuickCollect(),
         onClickFavorite = onClickFavorite.canonical("viewDetail", "viewDetail", "read"),
         autoAddLanguageFilter =
             autoAddLanguageFilter.canonical("none", "none", "chinese", "english", "japanese"),
         followUpdatesFolders = followUpdatesFolders?.filter(String::isNotBlank)?.distinct(),
         followUpdatesIntervalHours = followUpdatesIntervalHours.takeIf { it in 1..168 } ?: 24,
-        preloadImageCount = preloadImageCount.coerceIn(0, 16),
-        readerPreloadScope = ReaderPreloadScope.fromStorageValue(readerPreloadScope).storageValue,
         initialPage = initialPage.toIntOrNull()?.coerceIn(0, 3)?.toString() ?: "0",
         comicListDisplayMode = comicListDisplayMode.canonical("continuous", "paging", "continuous"),
         bottomNavigationStyle =
             bottomNavigationStyle.canonical("standard", "standard", "compact", "floating"),
-        readerScrollSpeed = readerScrollSpeed.coerceIn(0.5, 3.0),
-        commentFontSize = commentFontSize.coerceIn(12.0, 24.0),
         imageFavoritesDisplayType = imageFavoritesDisplayType.coerceIn(0, 2),
-        comicSpecificSettings = comicSpecificSettings.normalizeReaderOverrides(),
-        sourceSpecificSettings = sourceSpecificSettings.normalizeReaderOverrides(),
-        deviceSpecificSettings = deviceSpecificSettings.normalizeReaderOverrides(),
-        readerTapZonePreset = ReaderTapPreset.fromStorageValue(readerTapZonePreset).storageValue,
-        readerTapZones = readerTapZones.normalized(),
         readerKeyBindings =
             readerKeyBindings
                 .filterKeys { key -> ReaderKeyAction.entries.any { it.storageKey == key } }
                 .mapValues { (_, chords) -> chords.mapNotNull { ReaderKeyChord.parse(it)?.storageValue }.distinct() },
+    ).normalizedReaderFields()
+
+/** Scope changes must not revisit the entire library or other comics' overrides. */
+internal fun AppSettings.normalizedReaderFields(): AppSettings =
+    copy(
+        autoPageTurningInterval = autoPageTurningInterval.coerceIn(1, 20),
+        readerMode = ReaderMode.fromStorageValue(readerMode).storageValue,
+        readerBackgroundMode = readerBackgroundMode.canonical("system", "system", "light", "dark", "gray", "sepia"),
+        readerNightFilter = readerNightFilter.canonical("off", "off", "warm", "dim", "red"),
+        readerNightFilterIntensity = readerNightFilterIntensity.coerceIn(0, 100),
+        readerPageMargin = readerPageMargin.coerceIn(0, MAX_READER_PAGE_MARGIN),
+        readerScreenPicNumberForLandscape = readerScreenPicNumberForLandscape.coerceIn(1, 5),
+        readerScreenPicNumberForPortrait = readerScreenPicNumberForPortrait.coerceIn(1, 5),
+        longPressZoomPosition = longPressZoomPosition.canonical("press", "press", "center"),
+        quickCollectImage = quickCollectImage.canonicalQuickCollect(),
+        preloadImageCount = preloadImageCount.coerceIn(0, 16),
+        readerPreloadScope = ReaderPreloadScope.fromStorageValue(readerPreloadScope).storageValue,
+        readerScrollSpeed = readerScrollSpeed.coerceIn(0.5, 3.0),
+        commentFontSize = commentFontSize.coerceIn(12.0, 24.0),
+        readerTapZonePreset = ReaderTapPreset.fromStorageValue(readerTapZonePreset).storageValue,
+        readerTapZones = readerTapZones.normalized(),
         readerAutoScrollSpeed =
             readerAutoScrollSpeed.coerceIn(READER_AUTO_SCROLL_SPEED_RANGE.first, READER_AUTO_SCROLL_SPEED_RANGE.last),
     )
@@ -283,9 +280,9 @@ private fun String.normalizeProxyValue(): String =
 private fun String.normalizeLanguageValue(): String =
     when (replace('_', '-').lowercase()) {
         "system" -> "system"
-        "zh-cn", "zh-hans" -> "zh_CN"
-        "zh-tw", "zh-hant", "zh-hk", "zh-mo" -> "zh_TW"
-        "en", "en-us" -> "en_US"
+        "zh-cn", "zh-sg", "zh-hans", "zh-hans-cn", "zh-hans-sg" -> "zh_CN"
+        "zh-tw", "zh-hant", "zh-hk", "zh-mo", "zh-hant-tw", "zh-hant-hk", "zh-hant-mo" -> "zh_TW"
+        "en", "en-us", "en-sg", "en-gb" -> "en_US"
         else -> "system"
     }
 
@@ -294,23 +291,6 @@ private fun String.canonicalQuickCollect(): String =
         equals("DoubleTap", ignoreCase = true) -> "DoubleTap"
         equals("Swipe", ignoreCase = true) -> "Swipe"
         else -> "No"
-    }
-
-private fun Map<String, Map<String, JsonElement>>.normalizeReaderOverrides(): Map<String, Map<String, JsonElement>> =
-    mapValues { (_, values) ->
-        values.mapValues { (key, value) ->
-            val stored = (value as? JsonPrimitive)?.contentOrNull
-            if (key == "readerMode" && stored != null) {
-                JsonPrimitive(
-                    ReaderMode.entries
-                        .firstOrNull { mode -> mode.storageValue.equals(stored, ignoreCase = true) }
-                        ?.storageValue
-                        ?: ReaderMode.GalleryLeftToRight.storageValue,
-                )
-            } else {
-                value
-            }
-        }
     }
 
 const val DEFAULT_READER_NIGHT_FILTER_INTENSITY = 40

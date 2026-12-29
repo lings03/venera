@@ -145,6 +145,7 @@ class CollectionComicSourceServiceTest {
                     ).value
                 assertEquals("a", resolved.sourceKey)
                 assertEquals("cover-a", resolved.imageKey)
+                assertEquals("book-a", resolved.comicId)
                 assertIs<AppResult.Failure>(
                     f.adapter.resolveImageRequest(
                         COLLECTION_SOURCE_KEY,

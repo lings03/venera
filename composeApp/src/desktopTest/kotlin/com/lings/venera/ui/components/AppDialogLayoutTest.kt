@@ -260,10 +260,9 @@ private fun assertReadableLabel(
 ) {
     val layouts = mutableListOf<TextLayoutResult>()
     button.descendantsIncludingSelf().forEach { node ->
-        node.config
-            .getOrNull(SemanticsActions.GetTextLayoutResult)
-            ?.action
-            ?.invoke(layouts)
+        node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.let { getLayout ->
+            assertTrue(getLayout(layouts))
+        }
     }
     val labelLayouts = layouts.filter { it.layoutInput.text.text == label }
     assertTrue(labelLayouts.isNotEmpty(), "No text layout was available for '$label'")
@@ -296,7 +295,13 @@ private fun TextLayoutResult.atMeasuredWidth(): TextLayoutResult {
     // BasicText's plain-string semantics reuses the incoming maxWidth when rebuilding MultiParagraph,
     // even when its rendered node is narrower. Check glyphs at the node's measured width instead.
     val input = layoutInput
-    return TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection, cacheSize = 0).measure(
+    return TextMeasurer(
+        input.fontFamilyResolver,
+        input.defaultLocaleList,
+        input.density,
+        input.layoutDirection,
+        cacheSize = 0,
+    ).measure(
         text = input.text,
         style = input.style,
         overflow = input.overflow,

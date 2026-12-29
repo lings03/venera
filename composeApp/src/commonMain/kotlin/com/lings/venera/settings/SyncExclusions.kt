@@ -1,11 +1,9 @@
 package com.lings.venera.settings
 
-import com.lings.venera.core.AppJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
 
 /** Serialized setting names also understood by older clients' comma-separated exclusions. */
 internal enum class SyncExclusionCategory(
@@ -16,6 +14,7 @@ internal enum class SyncExclusionCategory(
             "comicDisplayMode",
             "explorePageDisplayModes",
             "favoriteFolderDisplayModes",
+            "homeSectionModes",
             "comicTileScale",
             "color",
             "theme_mode",
@@ -174,15 +173,25 @@ internal object SyncExclusions {
             } else {
                 emptySet()
             }
-        return explicit + legacyFollowUpdates + legacyRepositories
+        // Existing clients persisted a category as its complete list of fields.
+        // A partial selection must not silently opt the new home layout out.
+        val legacyAppearance =
+            if (explicit.containsAll(SyncExclusionCategory.Appearance.fields - "homeSectionModes")) {
+                setOf("homeSectionModes")
+            } else {
+                emptySet()
+            }
+        return explicit + legacyFollowUpdates + legacyRepositories + legacyAppearance
     }
 
     fun isSearchHistoryExcluded(value: String): Boolean = SEARCH_HISTORY in parse(value)
 
     fun isReadingStatisticsExcluded(value: String): Boolean = READING_STATISTICS in parse(value)
 
-    fun selectedCount(value: String, category: SyncExclusionCategory): Int =
-        category.fields.count { it in expandedOptionalFields(value) }
+    fun selectedCount(value: String, category: SyncExclusionCategory): Int {
+        val excluded = expandedOptionalFields(value)
+        return category.fields.count(excluded::contains)
+    }
 
     fun isSelected(value: String, category: SyncExclusionCategory): Boolean =
         expandedOptionalFields(value).containsAll(category.fields)
@@ -193,9 +202,13 @@ internal object SyncExclusions {
         return updated.joinToString(",")
     }
 
-    fun snapshot(settings: AppSettings, searchHistory: List<SearchHistoryEntry>): JsonObject {
-        val excluded = excludedFields(settings.disableSyncFields)
-        val encoded = AppJson.encodeToJsonElement(AppSettings.serializer(), settings).jsonObject
+    fun snapshot(
+        settings: AppSettings,
+        searchHistory: List<SearchHistoryEntry>,
+        unavailableFields: Set<String> = emptySet(),
+    ): JsonObject {
+        val excluded = excludedFields(settings.disableSyncFields) + unavailableFields
+        val encoded = SettingsCodec.encodeForSync(settings)
         return buildJsonObject {
             put("settings", JsonObject(encoded.filterKeys { it !in excluded }))
             if (SEARCH_HISTORY !in excluded) {

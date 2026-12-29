@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -22,6 +23,8 @@ import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -47,11 +50,83 @@ import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import java.io.ByteArrayInputStream
+import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class DesktopInteractionRegressionTest {
+    @Test
+    fun railStaysLegibleAgainstTheOppositeDesktopAppearanceWhenTheThemeChanges() =
+        runBlocking {
+            var dark by mutableStateOf(false)
+            val sequoiaBackdrop = Color(0xFF2F3136)
+            var desktop by mutableStateOf(sequoiaBackdrop)
+            var effects by mutableStateOf(true)
+            var foreground = Color.Unspecified
+            withDesktopScene({
+                val mode = if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light
+                MiuixTheme(controller = remember(mode) { ThemeController(colorSchemeMode = mode) }) {
+                    foreground = MiuixTheme.colorScheme.onSurfaceContainer
+                    CompositionLocalProvider(
+                        LocalWindowFrameActive provides true,
+                        LocalWindowFrameRounded provides true,
+                        LocalWindowBackdropEnabled provides effects,
+                        LocalVisualEffectsEnabled provides effects,
+                    ) {
+                        Box(Modifier.fillMaxSize().background(desktop).background(windowChromeMaterialColor(effects))) {
+                            AppUiHost {
+                                DesktopNavigationShell(
+                                    selectedRoot = 0,
+                                    onSelectedRoot = {},
+                                    navigate = {},
+                                    initiallyExpanded = false,
+                                    showNavigationRail = true,
+                                ) {
+                                    Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface))
+                                }
+                            }
+                        }
+                    }
+                }
+            }) { scene ->
+                for (backdrop in listOf(sequoiaBackdrop, Color.Black, Color.White)) {
+                    desktop = backdrop
+                    dark = backdrop == Color.White
+                    scene.advance()
+                    val frame = scene.pixels()
+                    val material = Color(frame.getRGB(4, 4))
+                    val background = material.luminance()
+                    val ink = foreground.compositeOver(material).luminance()
+                    val ratio = (maxOf(ink, background) + 0.05F) / (minOf(ink, background) + 0.05F)
+                    assertTrue(ratio >= 4.5F, "Rail contrast was $ratio over $backdrop")
+                    assertEquals(dark, ink > background)
+                    // Also sample the actual unselected controls. A library change
+                    // could make them ignore the expected theme colour altogether.
+                    var legiblePixels = 0
+                    for (y in 180 until 300) {
+                        for (x in 8 until 72) {
+                            val pixel = Color(frame.getRGB(x, y)).luminance()
+                            val actual = (maxOf(pixel, background) + 0.05F) / (minOf(pixel, background) + 0.05F)
+                            if (actual >= 4.5F && (pixel > background) == dark) legiblePixels++
+                        }
+                    }
+                    assertTrue(legiblePixels >= 32, "Unselected navigation controls are missing or unreadable")
+                    System.getenv("VENERA_UI_GALLERY")?.takeIf { it.isNotBlank() }?.let { path ->
+                        val directory = File(path).apply { mkdirs() }
+                        ImageIO.write(frame, "png", File(directory, "rail-${backdrop.toArgb()}.png"))
+                    }
+                }
+                effects = false
+                scene.advance()
+                val opaque = scene.pixels().getRGB(4, 4)
+                desktop = Color.Black
+                scene.advance()
+                assertEquals(opaque, scene.pixels().getRGB(4, 4))
+            }
+        }
+
     @Test
     fun desktopRailAndRoundedPageCornersExposeTheWindowBackdrop() =
         runBlocking {
@@ -127,7 +202,7 @@ class DesktopInteractionRegressionTest {
                 var previous = 0
                 var next = 0
                 var centerClicks = 0
-                var text by mutableStateOf("editable comment")
+                val text = TextFieldState("editable comment")
                 withDesktopScene({
                     ReaderCommentsNavigation(
                         active = true,
@@ -138,8 +213,7 @@ class DesktopInteractionRegressionTest {
                     ) {
                         Box(Modifier.fillMaxSize().clickable { centerClicks++ }) {
                             BasicTextField(
-                                value = text,
-                                onValueChange = { text = it },
+                                state = text,
                                 modifier = Modifier.align(Alignment.Center).size(240.dp, 48.dp).background(Color.White),
                             )
                         }

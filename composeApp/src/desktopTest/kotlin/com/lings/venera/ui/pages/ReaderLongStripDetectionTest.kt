@@ -9,6 +9,12 @@ import com.lings.venera.settings.withComicReaderSettingsEnabled
 import com.lings.venera.settings.withReaderSetting
 import com.lings.venera.settings.withSourceReaderSettingsEnabled
 import kotlinx.serialization.json.JsonPrimitive
+import okio.Buffer
+import okio.FileSystem
+import okio.ForwardingFileSystem
+import okio.Path
+import okio.Path.Companion.toPath
+import okio.Source
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
@@ -117,6 +123,40 @@ class ReaderLongStripDetectionTest {
         assertEquals(size(51, 7), readImageDimensions(encode("gif", 51, 7)))
         assertEquals(size(12, 34), readImageDimensions(encode("bmp", 12, 34)))
         assertNull(readImageDimensions("not an image".encodeToByteArray()))
+    }
+
+    @Test
+    fun dimensionsStopAfterTheHeaderButFollowLargeJpegMetadata() {
+        val data = Buffer()
+        val files =
+            object : ForwardingFileSystem(FileSystem.SYSTEM) {
+                override fun source(file: Path): Source = data
+            }
+        val path = "page".toPath()
+        data
+            .writeUtf8("GIF89a")
+            .writeShortLe(640)
+            .writeShortLe(480)
+            .write(ByteArray(512 * 1_024))
+        val before = data.size
+        assertEquals(size(640, 480), files.readImageDimensions(path))
+        assertTrue(before - data.size <= 8_192L)
+
+        fun jpeg(segments: Int) {
+            data.clear()
+            data.writeShort(0xFFD8)
+            repeat(segments) { data.writeShort(0xFFE1).writeShort(16_384).write(ByteArray(16_382)) }
+            data
+                .writeShort(0xFFC0)
+                .writeShort(17)
+                .writeByte(8)
+                .writeShort(2_400)
+                .writeShort(800)
+        }
+        jpeg(2)
+        assertEquals(size(800, 2_400), files.readImageDimensions(path))
+        jpeg(17)
+        assertNull(files.readImageDimensions(path))
     }
 
     @Test

@@ -61,7 +61,7 @@ fun AppDropdownPreference(
         selectedIndex = selectedIndex,
         title = title,
         backdrop = LocalVeneraOverlayBackdrop.current,
-        modifier = modifier,
+        modifier = modifier.focusSetting(title),
         enabled = enabled,
         showValue = showValue,
         summary = summary,
@@ -78,6 +78,7 @@ fun SettingsSwitch(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     SwitchPreference(
+        modifier = Modifier.focusSetting(title),
         checked = checked,
         onCheckedChange = onCheckedChange,
         title = title,
@@ -111,6 +112,7 @@ fun SettingsSlider(
     SliderPreference(
         modifier =
             Modifier
+                .focusSetting(title)
                 .onKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                     val increment = (valueRange.endInclusive - valueRange.start) / (if (steps > 0) steps + 1 else 100)

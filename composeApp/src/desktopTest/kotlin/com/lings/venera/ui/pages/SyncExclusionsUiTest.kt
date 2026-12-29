@@ -191,16 +191,12 @@ class SyncExclusionsUiTest {
                 unavailable = "Restart the app to finish the pending restore before changing sync exclusions."
                 scene.frames(30)
                 assertTrue(scene.hasText(assertNotNull(unavailable)))
-                assertTrue(scene.action("Save").config.contains(SemanticsProperties.Disabled))
-                assertNotNull(
-                    scene
-                        .action("Save")
-                        .config
-                        .getOrNull(SemanticsActions.OnClick)
-                        ?.action,
-                ).invoke()
+                val save = scene.action("Save").config
+                assertTrue(save.contains(SemanticsProperties.Disabled))
+                val click = assertNotNull(save[SemanticsActions.OnClick].action)
+                val handled = click()
                 scene.frames(10)
-                assertEquals(0, saves)
+                assertEquals(0, saves, "Disabled Save must not write changes (click handled: $handled)")
                 scene.tap("Cancel")
                 assertFalse(show)
             }
@@ -350,7 +346,8 @@ private class SyncDialogScene(
                         node.config.getOrNull(SemanticsActions.ScrollBy)?.action != null
                 },
             )
-        assertNotNull(scrollable.config.getOrNull(SemanticsActions.ScrollBy)?.action).invoke(0f, amount)
+        val scroll = assertNotNull(scrollable.config.getOrNull(SemanticsActions.ScrollBy)?.action)
+        assertTrue(scroll(0f, amount))
         frames(60)
     }
 

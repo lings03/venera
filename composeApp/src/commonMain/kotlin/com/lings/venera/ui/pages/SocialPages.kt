@@ -37,6 +37,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -222,7 +225,7 @@ fun NetworkFavoritesPage(
                     .normalizedFavoriteSyncPageLimit(),
             )
         }
-    var newFolderName by remember(route.sourceKey) { mutableStateOf("") }
+    val newFolderName = remember(route.sourceKey) { TextFieldState() }
     var showCreateFolder by remember(route.sourceKey) { mutableStateOf(false) }
     var creatingFolder by remember(route.sourceKey) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -448,10 +451,10 @@ fun NetworkFavoritesPage(
         onDismissRequest = { if (!creatingFolder) showCreateFolder = false },
         dismissText = stringResource(Res.string.cancel),
         confirmText = stringResource(Res.string.create_folder),
-        confirmEnabled = newFolderName.isNotBlank() && !creatingFolder,
+        confirmEnabled = newFolderName.text.isNotBlank() && !creatingFolder,
         onConfirm = {
-            if (!creatingFolder && newFolderName.isNotBlank()) {
-                val folderName = newFolderName.trim()
+            if (!creatingFolder && newFolderName.text.isNotBlank()) {
+                val folderName = newFolderName.text.toString().trim()
                 creatingFolder = true
                 scope.launch {
                     try {
@@ -463,7 +466,7 @@ fun NetworkFavoritesPage(
                                 )
                         ) {
                             is AppResult.Success -> {
-                                newFolderName = ""
+                                newFolderName.clearText()
                                 showCreateFolder = false
                                 loadFolders()
                             }
@@ -485,12 +488,11 @@ fun NetworkFavoritesPage(
         },
     ) {
         TextField(
-            value = newFolderName,
-            onValueChange = { newFolderName = it },
+            state = newFolderName,
             enabled = !creatingFolder,
             modifier = Modifier.fillMaxWidth(),
             label = stringResource(Res.string.folder_name),
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
         )
     }
 
@@ -946,7 +948,7 @@ fun CommentsPage(
     var canLoadMore by remember(details.key, chapterId) { mutableStateOf(true) }
     var seenCommentKeys by remember(details.key, chapterId) { mutableStateOf<Set<String>>(emptySet()) }
     var error by remember(details.key, chapterId) { mutableStateOf<String?>(null) }
-    var content by remember(details.key, chapterId) { mutableStateOf("") }
+    val content = remember(details.key, chapterId) { TextFieldState() }
     var replyTarget by remember(details.key, chapterId) { mutableStateOf<CommentReplyTarget?>(null) }
     var replyThreads by
         remember(details.key, chapterId) {
@@ -1124,8 +1126,8 @@ fun CommentsPage(
         if (chapterId == null) source?.hasSendComment == true else source?.hasSendChapterComment == true
 
     fun sendComment() {
-        if (content.isBlank() || sending) return
-        val submittedContent = content
+        if (content.text.isBlank() || sending) return
+        val submittedContent = content.text.toString()
         val target = replyTarget
         sending = true
         scope.launch {
@@ -1142,8 +1144,8 @@ fun CommentsPage(
                         )
                 ) {
                     is AppResult.Success -> {
-                        if (content == submittedContent && replyTarget == target) {
-                            content = ""
+                        if (content.text.contentEquals(submittedContent) && replyTarget == target) {
+                            content.clearText()
                             replyTarget = null
                         }
                         message = getString(Res.string.comment_sent)
@@ -1321,11 +1323,10 @@ fun CommentsPage(
         bottomBar = {
             if (canSend) {
                 CommentComposer(
-                    value = content,
-                    onValueChange = { content = it },
+                    state = content,
                     replyTo = replyTarget?.comment,
                     onCancelReply = { replyTarget = null },
-                    enabled = content.isNotBlank() && !loading && !sending,
+                    enabled = content.text.isNotBlank() && !loading && !sending,
                     sending = sending,
                     onSend = ::sendComment,
                 )
@@ -1871,8 +1872,7 @@ private const val COMMENT_PREFETCH_DISTANCE = 3
 
 @Composable
 private fun CommentComposer(
-    value: String,
-    onValueChange: (String) -> Unit,
+    state: TextFieldState,
     replyTo: Comment?,
     onCancelReply: () -> Unit,
     enabled: Boolean,
@@ -1965,8 +1965,7 @@ private fun CommentComposer(
                 verticalAlignment = Alignment.Bottom,
             ) {
                 TextField(
-                    value = value,
-                    onValueChange = onValueChange,
+                    state = state,
                     modifier = Modifier.weight(1F).heightIn(max = 128.dp).focusRequester(focusRequester),
                     insideMargin = DpSize(14.dp, 10.dp),
                     // The glass is the field; a second fill and a focus ring would only box the text in.
@@ -1977,8 +1976,7 @@ private fun CommentComposer(
                         ),
                     label = stringResource(Res.string.write_a_comment),
                     useLabelAsPlaceholder = true,
-                    maxLines = 4,
-                    minLines = 1,
+                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
                     textStyle = MiuixTheme.textStyles.body2,
                     cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
                 )

@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -38,6 +39,8 @@ import com.lings.venera.core.AppResult
 import com.lings.venera.data.FollowUpdateScope
 import com.lings.venera.data.ReadingStatEntry
 import com.lings.venera.data.ReadingStatsRange
+import com.lings.venera.generated.resources.Res
+import com.lings.venera.generated.resources.reverse_default_chapter_order
 import com.lings.venera.i18n.LocalContentLocalization
 import com.lings.venera.i18n.LocalResourceLocale
 import com.lings.venera.model.Comic
@@ -60,6 +63,7 @@ import com.lings.venera.source.SourceCheckStatus
 import com.lings.venera.source.TestPlatformServices
 import com.lings.venera.ui.components.AppImage
 import com.lings.venera.ui.components.AppUiHost
+import com.lings.venera.ui.components.LocalSettingFocus
 import com.lings.venera.ui.pages.AboutPage
 import com.lings.venera.ui.pages.AppearanceSettingsPage
 import com.lings.venera.ui.pages.BackupPage
@@ -77,6 +81,7 @@ import com.lings.venera.ui.pages.FollowUpdateScopeDialog
 import com.lings.venera.ui.pages.FollowUpdatesPage
 import com.lings.venera.ui.pages.GeneralSettingsPage
 import com.lings.venera.ui.pages.HistoryPage
+import com.lings.venera.ui.pages.HomePage
 import com.lings.venera.ui.pages.ImageFavoritesPage
 import com.lings.venera.ui.pages.LocalComicsPage
 import com.lings.venera.ui.pages.NetworkSettingsPage
@@ -148,13 +153,104 @@ import java.nio.file.Files
 import java.util.Locale
 import javax.imageio.ImageIO
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import androidx.compose.ui.graphics.Color as ComposeColor
 
 /**
  * Renders real screens to PNG with seeded data, so visual changes can be reviewed without a device.
- * Runs only when VENERA_UI_GALLERY names an output directory.
+ * PNG capture runs only when VENERA_UI_GALLERY names an output directory.
  */
 class UiGalleryTest {
+    @Test
+    fun homeEditsRequireConfirmationAndSearchOpensTheSettingWithoutRunningItsAction() =
+        runBlocking {
+            withGalleryFixture { container, _ ->
+                withContext(Dispatchers.Swing) {
+                    val job = SupervisorJob()
+                    var settings by mutableStateOf(false)
+                    var opened: AppRoute? = null
+                    val scene =
+                        ImageComposeScene(390, 844, Density(1F), coroutineContext = Dispatchers.Swing + job) {
+                            val owner = rememberNavigationEventDispatcherOwner(parent = null)
+                            CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
+                                PageHost(container, dark = false) {
+                                    if (settings) {
+                                        SettingsPage(container, { opened = it }, onBack = {})
+                                    } else {
+                                        HomePage(container, {}, {})
+                                    }
+                                }
+                            }
+                        }
+                    var time = 0L
+
+                    suspend fun frames(count: Int) {
+                        repeat(count) {
+                            time += 16_666_667L
+                            scene.render(time).close()
+                            yield()
+                        }
+                    }
+
+                    fun nodes() = scene.semanticsOwners.flatMap { it.unmergedRootSemanticsNode.allNodes() }
+
+                    suspend fun tap(label: String) {
+                        val target =
+                            nodes()
+                                .filter { it.hasLabel(label) && !it.boundsInRoot.isEmpty }
+                                .minByOrNull { it.boundsInRoot.top } ?: error("Control missing: $label")
+                        val point = target.boundsInRoot.center
+                        scene.sendPointerEvent(PointerEventType.Press, point, type = PointerType.Touch)
+                        scene.sendPointerEvent(PointerEventType.Release, point, type = PointerType.Touch)
+                        frames(42)
+                    }
+
+                    try {
+                        frames(16)
+                        tap("编辑首页")
+                        tap("纯文字")
+                        assertTrue(
+                            container.settingsStore.settings.value.homeSectionModes
+                                .isEmpty(),
+                        )
+                        tap("取消")
+                        assertTrue(
+                            container.settingsStore.settings.value.homeSectionModes
+                                .isEmpty(),
+                        )
+                        tap("编辑首页")
+                        tap("纯文字")
+                        tap("完成")
+                        withTimeout(5_000L) {
+                            container.settingsStore.settings.first { it.homeSectionModes.isNotEmpty() }
+                        }
+                        assertEquals(
+                            mapOf("continue" to "text"),
+                            container.settingsStore.settings.value.homeSectionModes,
+                        )
+
+                        settings = true
+                        frames(12)
+                        val input = nodes().firstNotNullOf { it.config.getOrNull(SemanticsActions.SetText)?.action }
+                        assertTrue(input(AnnotatedString("缓存")))
+                        withTimeout(5_000L) {
+                            while (nodes().none { it.hasLabel("清除缓存") }) {
+                                frames(2)
+                                delay(5L)
+                            }
+                        }
+                        tap("清除缓存")
+                        assertEquals(AppRoute.Setting(AppRoute.NetworkSettings, 1, "清除缓存"), opened)
+                    } finally {
+                        scene.close()
+                        job.cancelAndJoin()
+                    }
+                }
+            }
+        }
+
     @Test
     fun capture() =
         runBlocking {
@@ -176,6 +272,35 @@ class UiGalleryTest {
                 for (dark in listOf(false, true)) {
                     container.settingsStore.update { it.copy(themeMode = if (dark) "dark" else "light") }
                     val theme = if (dark) "dark" else "light"
+                    if (only == null || "desktop-frame" in only) {
+                        container.settingsStore.update { it.copy(initialPage = "0") }
+                        val frame = GalleryWindow("desktop", 1080, 760)
+                        renderScreen(directory, "desktop-frame-$theme", frame, 2F) {
+                            VeneraApp(
+                                platformServices = container.platformServices,
+                                providedContainer = container,
+                                closeContainerOnDispose = false,
+                                contentFrame = { content ->
+                                    // The real Compose frame colour over a deliberately opposite desktop.
+                                    // Native AppKit controls are outside this offscreen scene.
+                                    val desktopColor = if (dark) ComposeColor.White else ComposeColor(0xFF2F3136)
+                                    CompositionLocalProvider(
+                                        LocalWindowFrameActive provides true,
+                                        LocalWindowFrameRounded provides true,
+                                        LocalWindowBackdropEnabled provides true,
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxSize()
+                                                .background(desktopColor)
+                                                .background(windowChromeMaterialColor(true))
+                                                .padding(top = 40.dp, end = 8.dp, bottom = 8.dp),
+                                        ) { content() }
+                                    }
+                                },
+                            )
+                        }
+                    }
                     for (root in 0..3) {
                         if (only != null && "root$root" !in only) continue
                         container.settingsStore.update { it.copy(initialPage = root.toString()) }
@@ -199,7 +324,13 @@ class UiGalleryTest {
                                     )
                                 }
                             }
-                        for (window in listOf(phone, desktop)) {
+                        val windows =
+                            if (screen.name in setOf("home-edit", "home-text", "settings-search", "settings-match")) {
+                                listOf(phone, desktop, GalleryWindow("narrow", 320, 680, fontScale = 1.3f))
+                            } else {
+                                listOf(phone, desktop)
+                            }
+                        for (window in windows) {
                             val density = if (window.name == "desktop") 1.5f else 3f
                             renderScreen(
                                 directory,
@@ -231,6 +362,7 @@ private data class GalleryWindow(
     val name: String,
     val width: Int,
     val height: Int,
+    val fontScale: Float = 1f,
 )
 
 private class GalleryScreen(
@@ -435,7 +567,30 @@ private suspend fun galleryScreens(
             )
         },
         GalleryScreen("sync-exclusions") { SyncExclusionsDialog("", {}, {}) },
+        GalleryScreen("home-edit", tap = "编辑首页") { HomePage(container, {}, {}) },
+        GalleryScreen(
+            "home-text",
+            settings = {
+                it.copy(
+                    homeSectionModes =
+                        mapOf(
+                            "continue" to "text",
+                            "history" to "text",
+                            "readLater" to "text",
+                        ),
+                )
+            },
+        ) { HomePage(container, {}, {}) },
         GalleryScreen("settings") { SettingsPage(container, {}, onBack = {}) },
+        GalleryScreen("settings-search", tap = "@input:缓存") { SettingsPage(container, {}, onBack = {}) },
+        GalleryScreen("settings-match") {
+            val title =
+                org.jetbrains.compose.resources
+                    .stringResource(Res.string.reverse_default_chapter_order)
+            CompositionLocalProvider(LocalSettingFocus provides AppRoute.Setting(AppRoute.ReaderSettings, 4, title)) {
+                ReaderSettingsPage(container, {})
+            }
+        },
         GalleryScreen("general") { GeneralSettingsPage(container, {}) },
         GalleryScreen("appearance") { AppearanceSettingsPage(container, {}) },
         GalleryScreen("reader-settings") { ReaderSettingsPage(container, {}) },
@@ -707,7 +862,7 @@ private suspend fun renderScreen(
         ImageComposeScene(
             width = (window.width * density).toInt(),
             height = (window.height * density).toInt(),
-            density = Density(density, 1f),
+            density = Density(density, window.fontScale),
             coroutineContext = Dispatchers.Swing + job,
         ) {
             val owner = rememberNavigationEventDispatcherOwner(parent = null)
@@ -745,11 +900,24 @@ private suspend fun renderScreen(
                     delay(10.milliseconds)
                 }
             }
+        } else if (tap?.startsWith("@input:") == true) {
+            val setText =
+                scene.semanticsOwners
+                    .flatMap { it.unmergedRootSemanticsNode.allNodes() }
+                    .firstNotNullOf { it.config.getOrNull(SemanticsActions.SetText)?.action }
+            check(setText(AnnotatedString(tap.substringAfter(':'))))
+            repeat(32) {
+                time += 16_666_667
+                scene.render(time).close()
+                yield()
+                delay(10.milliseconds)
+            }
         } else if (tap == GALLERY_SCROLL) {
-            scene.semanticsOwners
-                .flatMap { it.unmergedRootSemanticsNode.allNodes() }
-                .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.ScrollBy)?.action }
-                ?.invoke(0f, 1500f * density)
+            val scroll =
+                scene.semanticsOwners
+                    .flatMap { it.unmergedRootSemanticsNode.allNodes() }
+                    .firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.ScrollBy)?.action }
+            if (scroll?.invoke(0f, 1500f * density) != true) println("Gallery could not scroll $name")
             repeat(40) {
                 time += 16_666_667
                 scene.render(time).close()
@@ -1207,16 +1375,15 @@ private fun ImageComposeScene.clickLabel(
         androidx.compose.ui.semantics.AccessibilityAction<() -> Boolean>,
     >,
 ) {
-    semanticsOwners
-        .flatMap { it.unmergedRootSemanticsNode.allNodes() }
-        .filter { node ->
-            node.config.getOrNull(action) != null &&
-                node.allNodes().any { child -> child.hasLabel(label) }
-        }.minByOrNull { it.boundsInRoot.width * it.boundsInRoot.height }
-        ?.config
-        ?.getOrNull(action)
-        ?.action
-        ?.invoke()
+    val target =
+        semanticsOwners
+            .flatMap { it.unmergedRootSemanticsNode.allNodes() }
+            .filter { node ->
+                node.config.getOrNull(action) != null &&
+                    node.allNodes().any { child -> child.hasLabel(label) }
+            }.minByOrNull { it.boundsInRoot.width * it.boundsInRoot.height }
+    val click = target?.config?.getOrNull(action)?.action
+    if (click?.invoke() != true) println("Gallery could not activate '$label'")
 }
 
 private fun SemanticsNode.allNodes(): List<SemanticsNode> = listOf(this) + children.flatMap { it.allNodes() }

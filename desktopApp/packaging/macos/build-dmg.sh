@@ -19,5 +19,6 @@ ditto "$source_app" "$image"
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$image/Contents/Info.plist")" == "$version" ]] ||
     { echo "Unexpected application version" >&2; exit 1; }
 codesign --force --sign - --options runtime --preserve-metadata=entitlements "$image"
+codesign --verify --strict "$image"
 ln -s /Applications "$work/image/Applications"
-hdiutil create -volname Venera -srcfolder "$work/image" -format UDZO -fs HFS+ "$dmg"
+hdiutil create -volname Venera -srcfolder "$work/image" -format UDZO -imagekey zlib-level=9 -fs HFS+ "$dmg"

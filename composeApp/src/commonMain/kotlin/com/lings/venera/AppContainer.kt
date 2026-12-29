@@ -2,6 +2,7 @@ package com.lings.venera
 
 import com.lings.venera.core.AppLogger
 import com.lings.venera.core.AppResult
+import com.lings.venera.core.runCleanup
 import com.lings.venera.data.AppDatabase
 import com.lings.venera.data.AppUpdateService
 import com.lings.venera.data.ArchiveService
@@ -531,11 +532,11 @@ class AppContainer(
                     loggingInitializationJob?.cancel()
                     loggingInitializationJob = null
                     activeDataSyncService?.stop()
-                    runCatching { activeDownloadManager?.close() }
-                    runCatching { activeSourceService?.close() }
-                    runCatching { activeNetworkClient?.close() }
-                    runCatching { activeCookieStorage?.close() }
-                    runCatching { activeDatabase?.close() }
+                    throwable.runCleanup { activeDownloadManager?.close() }
+                    throwable.runCleanup { activeSourceService?.close() }
+                    throwable.runCleanup { activeNetworkClient?.close() }
+                    throwable.runCleanup { activeCookieStorage?.close() }
+                    throwable.runCleanup { activeDatabase?.close() }
                     resourcesActive = false
                     if (throwable is CancellationException) throw throwable
                     AppLogger.error("Startup", "Application initialization failed", throwable)
@@ -718,9 +719,15 @@ class AppContainer(
                         AppLogger.warning("Settings", "Failed to apply network settings", throwable)
                     }
                     if (cacheSize != settings.cacheSize) {
-                        cacheSize = settings.cacheSize
                         runCatching {
-                            trimCache(fileSystem, platformServices.paths.cacheDirectory, cacheSize, database.cache)
+                            trimCache(
+                                fileSystem,
+                                platformServices.paths.cacheDirectory,
+                                settings.cacheSize,
+                                database.cache,
+                            )
+                            // A subsequent setting change can cancel this scan via collectLatest.
+                            cacheSize = settings.cacheSize
                         }.onFailure { throwable ->
                             if (throwable is CancellationException) throw throwable
                             AppLogger.warning("Settings", "Failed to apply the cache size limit", throwable)
@@ -744,6 +751,7 @@ class AppContainer(
             )
         }.onFailure { throwable ->
             runCatching { AppLogger.warning("Startup", "Failed to configure persistent logging", throwable) }
+                .onFailure(throwable::addSuppressed)
         }
     }
 

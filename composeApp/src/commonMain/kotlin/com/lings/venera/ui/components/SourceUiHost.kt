@@ -7,15 +7,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -175,7 +175,7 @@ private fun SourcePromptDialog(
                 }
 
                 is SourceUiEvent.Input -> {
-                    var value by remember(event.id) { mutableStateOf("") }
+                    val value = remember(event.id) { TextFieldState() }
                     event.image?.let { image ->
                         AsyncImage(
                             model = image,
@@ -185,11 +185,10 @@ private fun SourcePromptDialog(
                         )
                     }
                     TextField(
-                        value = value,
-                        onValueChange = { value = it },
+                        state = value,
                         modifier = Modifier.fillMaxWidth(),
                         label = event.title,
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -204,9 +203,9 @@ private fun SourcePromptDialog(
                             stringResource(Res.string.confirm),
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.textButtonColorsPrimary(),
-                            enabled = value.isNotBlank(),
+                            enabled = value.text.isNotBlank(),
                             onClick = {
-                                controller.respond(event, value)
+                                controller.respond(event, value.text.toString())
                                 onFinished()
                             },
                         )

@@ -2,6 +2,7 @@ package com.lings.venera.data
 
 import com.lings.venera.core.AppLogger
 import com.lings.venera.core.AppResult
+import com.lings.venera.core.runCleanup
 import com.lings.venera.core.suspendAppResultOf
 import com.lings.venera.model.LocalComic
 import com.lings.venera.platform.AppPaths
@@ -41,7 +42,7 @@ class LocalLibrary(
                 fileSystem.write(temporary) { writeUtf8(recovered.toString()) }
                 replaceRecoveredFileSafely(fileSystem, temporary, configured)
             }.onFailure { throwable ->
-                runCatching { if (fileSystem.exists(temporary)) fileSystem.delete(temporary) }
+                throwable.runCleanup { fileSystem.delete(temporary) }
                 AppLogger.warning("LocalLibrary", "Could not restore the primary local library path", throwable)
             }
             return recovered
@@ -215,7 +216,7 @@ suspend fun moveLocalLibrary(
                 }
             } catch (throwable: Throwable) {
                 moves.forEach { move ->
-                    runCatching {
+                    throwable.runCleanup {
                         if (fileSystem.exists(move.destination)) fileSystem.deleteRecursively(move.destination)
                     }
                 }
@@ -305,7 +306,7 @@ private fun writeLocalLibraryPath(
         if (fileSystem.exists(backup)) fileSystem.delete(backup)
         fileSystem.atomicMove(backupTemporary, backup)
     }.onFailure { throwable ->
-        runCatching { if (fileSystem.exists(backupTemporary)) fileSystem.delete(backupTemporary) }
+        throwable.runCleanup { fileSystem.delete(backupTemporary) }
         AppLogger.warning("LocalLibrary", "Could not mirror the local library path backup", throwable)
     }
 }

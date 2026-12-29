@@ -3,6 +3,7 @@ package com.lings.venera.data
 import com.lings.venera.core.AppJson
 import com.lings.venera.core.AppLogger
 import com.lings.venera.core.AppResult
+import com.lings.venera.core.runCleanup
 import com.lings.venera.model.FavoriteItem
 import com.lings.venera.model.HistoryItem
 import com.lings.venera.model.ImageFavorite
@@ -10,6 +11,9 @@ import com.lings.venera.network.NetworkClient
 import com.lings.venera.network.NetworkRequest
 import com.lings.venera.platform.AppPaths
 import com.lings.venera.platform.PickedFile
+import com.lings.venera.settings.SettingsCodec
+import com.lings.venera.settings.compatibleBoolean
+import com.lings.venera.settings.hasStoredPin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -58,11 +62,19 @@ fun applyPendingRestore(
     val legacyRestore = fileSystem.exists(pending / LEGACY_RESTORE_MARKER)
     if (!legacyRestore && !fileSystem.exists(pending / MANIFEST_FILE)) return AppResult.Success(Unit)
     val previous = paths.dataDirectory / PREVIOUS_DIRECTORY
-    val targets = if (legacyRestore) legacyRestoreTargets(paths) else restoreTargets(paths, databasePath)
+    var targets = emptyList<RestoreTarget>()
     var restoreStarted = false
     var restoreFailure: Throwable? = null
     runCatching {
         validateStagedRestore(fileSystem, pending, legacyRestore)
+        val incoming = if (legacyRestore) pending else pending / "data"
+        val keepLock = keepLocalAppLock(fileSystem, paths.dataDirectory, incoming)
+        targets =
+            if (legacyRestore) {
+                legacyRestoreTargets(paths)
+            } else {
+                restoreTargets(paths, databasePath, keepLock, fileSystem.exists(incoming / "appdata.json"))
+            }
         if (fileSystem.exists(previous)) fileSystem.deleteRecursively(previous)
         fileSystem.createDirectories(previous)
         targets.forEach { target ->
@@ -74,15 +86,19 @@ fun applyPendingRestore(
         restoreStarted = true
         targets.forEach { target ->
             val source = pending / target.archivePath
-            if (
-                legacyRestore &&
-                target.archivePath !in DATABASE_REPLACEMENT_PATHS &&
-                !fileSystem.exists(source)
-            ) {
+            if (legacyRestore && !target.clearIfMissing && !fileSystem.exists(source)) {
                 return@forEach
             }
             if (fileSystem.exists(target.destination)) fileSystem.deleteRecursively(target.destination)
-            if (fileSystem.exists(source)) copyRecursively(fileSystem, source, target.destination)
+            if (keepLock && target.destination.name == "appdata.json") {
+                val root = fileSystem.read(source) { SettingsCodec.parseDocument(readUtf8()) }
+                val settings = (root["settings"] as? JsonObject).orEmpty()
+                val locked = JsonObject(settings + ("authorizationRequired" to JsonPrimitive(true)))
+                val restored = JsonObject(root + ("settings" to locked))
+                fileSystem.write(target.destination) { writeUtf8(restored.toString()) }
+            } else if (fileSystem.exists(source)) {
+                copyRecursively(fileSystem, source, target.destination)
+            }
         }
         if (legacyRestore) {
             LegacyFiles.markBackupImportPending(fileSystem, paths)
@@ -92,7 +108,7 @@ fun applyPendingRestore(
     }.onFailure { throwable ->
         restoreFailure = throwable
         if (legacyRestore) {
-            runCatching { LegacyFiles.clearPendingBackupImport(fileSystem, paths) }
+            throwable.runCleanup { LegacyFiles.clearPendingBackupImport(fileSystem, paths) }
         }
         val message =
             if (restoreStarted) {
@@ -182,7 +198,9 @@ private fun deleteDatabaseFiles(
 ) {
     listOf("", "-journal", "-wal", "-shm").forEach { suffix ->
         val file = "$path$suffix".toPath()
-        runCatching { if (fileSystem.exists(file)) fileSystem.delete(file) }
+        runCatching { fileSystem.delete(file) }.onFailure { throwable ->
+            AppLogger.warning("Backup", "Could not delete database snapshot file", throwable)
+        }
     }
 }
 
@@ -551,14 +569,52 @@ private class JvmBackupService(
 private data class RestoreTarget(
     val archivePath: String,
     val destination: Path,
+    val clearIfMissing: Boolean = false,
 )
+
+/**
+ * A full locked backup can still restore its own PIN. Older or incomplete archives may carry
+ * only a system-authentication preference. Never let those discard an existing local lock.
+ */
+private fun keepLocalAppLock(
+    fileSystem: FileSystem,
+    local: Path,
+    incoming: Path,
+): Boolean {
+    fun requiresLock(path: Path): Boolean? {
+        if (!fileSystem.exists(path)) return null
+        val text = fileSystem.read(path) { readUtf8() }
+        val root =
+            try {
+                SettingsCodec.parseDocument(text)
+            } catch (_: IllegalArgumentException) {
+                return null
+            }
+        val settings = root["settings"] as? JsonObject
+        return (settings?.get("authorizationRequired") as? JsonPrimitive)?.compatibleBoolean() ?: false
+    }
+
+    val locked = requiresLock(local / "appdata.json") ?: requiresLock(local / "appdata.json.bak")
+    if (locked != true) return false
+    val auth = incoming / "auth.json"
+    if (!fileSystem.exists(auth) || requiresLock(incoming / "appdata.json") != true) return true
+    return !validateJsonObject(fileSystem, auth, "auth.json").hasStoredPin()
+}
 
 private fun restoreTargets(
     paths: AppPaths,
     databasePath: Path,
+    keepLock: Boolean,
+    hasSettings: Boolean,
 ): List<RestoreTarget> =
     buildList {
-        DATA_FILES.forEach { name -> add(RestoreTarget("data/$name", paths.dataDirectory / name)) }
+        // Authentication and automatic WebDAV sync are tied to appdata.
+        // A database-only restore must not pair foreign flags with local credentials.
+        if (hasSettings) {
+            DATA_FILES.forEach { name ->
+                if (name != "auth.json" || !keepLock) addSettingsFile("data/$name", paths.dataDirectory / name)
+            }
+        }
         add(RestoreTarget("data/$SOURCE_DIRECTORY", paths.dataDirectory / SOURCE_DIRECTORY))
         addDatabaseSidecars(databasePath)
         add(RestoreTarget(DATABASE_ARCHIVE_PATH, databasePath))
@@ -566,10 +622,16 @@ private fun restoreTargets(
 
 private fun legacyRestoreTargets(paths: AppPaths): List<RestoreTarget> =
     buildList {
-        add(RestoreTarget("appdata.json", paths.dataDirectory / "appdata.json"))
+        addSettingsFile("appdata.json", paths.dataDirectory / "appdata.json")
         add(RestoreTarget(SOURCE_DIRECTORY, paths.dataDirectory / SOURCE_DIRECTORY))
         LEGACY_DATABASE_FILES.forEach { name -> add(RestoreTarget(name, paths.dataDirectory / name)) }
     }
+
+/** Retire the preceding installation's recovery copy in the same transaction as its primary. */
+private fun MutableList<RestoreTarget>.addSettingsFile(archivePath: String, destination: Path) {
+    add(RestoreTarget(archivePath, destination))
+    add(RestoreTarget("$archivePath.bak", "$destination.bak".toPath(), clearIfMissing = true))
+}
 
 private fun MutableList<RestoreTarget>.addDatabaseSidecars(databasePath: Path) {
     add(RestoreTarget("$DATABASE_ARCHIVE_PATH-wal", "$databasePath-wal".toPath()))
@@ -605,7 +667,13 @@ private fun validateJsonObject(
     description: String,
 ): JsonObject {
     require(fileSystem.exists(path) && fileSystem.metadata(path).isRegularFile) { "The $description is missing" }
-    val element = fileSystem.read(path) { AppJson.parseToJsonElement(readUtf8()) }
+    val text = fileSystem.read(path) { readUtf8() }
+    val element =
+        when (path.name) {
+            "appdata.json" -> SettingsCodec.parseDocument(text)
+            "implicitData.json" -> SettingsCodec.parseObject(text)
+            else -> AppJson.parseToJsonElement(text)
+        }
     return element as? JsonObject ?: error("The $description is invalid")
 }
 
@@ -855,5 +923,3 @@ private val LEGACY_DATABASE_FILES =
         "cache.db",
     )
 private val SQLITE_HEADER = "SQLite format 3\u0000".encodeToByteArray()
-private val DATABASE_REPLACEMENT_PATHS =
-    setOf(DATABASE_ARCHIVE_PATH, "$DATABASE_ARCHIVE_PATH-wal", "$DATABASE_ARCHIVE_PATH-shm")

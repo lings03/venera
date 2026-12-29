@@ -3,11 +3,13 @@ package com.lings.venera.data
 import com.lings.venera.core.AppJson
 import com.lings.venera.core.AppLogger
 import com.lings.venera.core.AppResult
+import com.lings.venera.model.ComicChapters
 import com.lings.venera.model.ComicDetails
 import com.lings.venera.model.LocalComic
 import com.lings.venera.platform.PickedFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -16,6 +18,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import okio.FileSystem
 import okio.Path
+import okio.utf8Size
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -209,7 +212,7 @@ private class JvmArchiveService(
                 comics.forEachIndexed { index, comic ->
                     val source = localLibrary.comicDirectory(comic)
                     require(fileSystem.exists(source)) { "Comic directory is missing: ${comic.title}" }
-                    addDirectoryToZip(zip, source, exportDirectories[index])
+                    addDirectoryToZip(zip, source, exportDirectories[index], comic)
                 }
             }
             output.toByteArray()
@@ -442,36 +445,29 @@ private class JvmArchiveService(
         createdAt: Long = 0,
         copyCover: Boolean = true,
     ): LocalComic? {
-        val directImages = listImages(directory)
-        val chapterDirectories =
-            fileSystem
-                .list(directory)
-                .mapNotNull { child ->
-                    if (!fileSystem.metadata(child).isDirectory) return@mapNotNull null
-                    val images = listImages(child)
-                    images.takeIf(List<Path>::isNotEmpty)?.let { childImages ->
-                        Triple(child, childImages, child.name.lowercase())
-                    }
-                }.sortedBy { chapter -> chapter.third }
-        if (directImages.isEmpty() && chapterDirectories.isEmpty()) return null
-        val cover =
-            directImages.firstOrNull { image ->
-                image.nameWithoutExtension().equals("cover", ignoreCase = true)
+        val chapterCovers = linkedMapOf<String, Path>()
+        var cover: Path? = null
+        var firstImage: Path? = null
+        for (child in fileSystem.list(directory).sortedBy { it.name.lowercase() }) {
+            if (child.isFinderMetadata()) continue
+            val metadata = fileSystem.metadata(child)
+            if (metadata.isDirectory) {
+                firstChapterImage(child)?.let { page -> chapterCovers[child.name] = page }
+            } else if (metadata.isRegularFile && child.isChapterImage()) {
+                if (firstImage == null) firstImage = child
+                if (cover == null && child.nameWithoutExtension().equals("cover", ignoreCase = true)) cover = child
             }
-        val firstPage = cover ?: directImages.firstOrNull() ?: chapterDirectories.first().second.first()
+        }
+        val chapters = orderedChapterNames(directory, chapterCovers.keys)
+        val firstPage = cover ?: firstImage ?: chapters.keys.firstOrNull()?.let(chapterCovers::get) ?: return null
+        val generated = directory / "cover.${firstPage.extension()}"
         val coverName =
-            if (copyCover) {
-                "cover.${firstPage.extension()}".also { generatedName ->
-                    if (firstPage != directory / generatedName) {
-                        if (fileSystem.exists(directory / generatedName)) fileSystem.delete(directory / generatedName)
-                        fileSystem.copy(firstPage, directory / generatedName)
-                    }
-                }
+            if (copyCover && cover == null && !fileSystem.exists(generated)) {
+                fileSystem.copy(firstPage, generated)
+                generated.name
             } else {
                 firstPage.relativeTo(directory).toString()
             }
-        val chapters = linkedMapOf<String, JsonPrimitive>()
-        chapterDirectories.forEach { chapter -> chapters[chapter.first.name] = JsonPrimitive(chapter.first.name) }
         val rawName = directory.name
         val suffix = rawName.substringAfterLast('_', "")
         val title =
@@ -493,7 +489,7 @@ private class JvmArchiveService(
                 subtitle = "",
                 tags = tags,
                 directory = localLibrary.storedDirectory(directory),
-                chapters = JsonObject(chapters),
+                chapters = JsonObject(chapters.mapValues { JsonPrimitive(it.value) }),
                 cover = coverName,
                 comicType = 0,
                 downloadedChapters = chapters.keys.toList(),
@@ -517,10 +513,9 @@ private class JvmArchiveService(
         fileSystem.createDirectories(target)
         val allImages = listImagesRecursively(contentRoot)
         require(allImages.isNotEmpty()) { "The archive contains no supported images" }
-        val explicitCover = allImages.firstOrNull { it.nameWithoutExtension().equals("cover", ignoreCase = true) }
-        val cover = explicitCover ?: allImages.first()
-        val coverName = "cover.${cover.extension()}"
-        fileSystem.copy(cover, target / coverName)
+        val explicitCover =
+            allImages.firstOrNull { it.parent == contentRoot && it.nameWithoutExtension().equals("cover", true) }
+        var cover = explicitCover ?: allImages.first()
 
         val chapters = linkedMapOf<String, String>()
         val downloaded = mutableListOf<String>()
@@ -544,19 +539,20 @@ private class JvmArchiveService(
                 allImages
                     .filterNot {
                         it == explicitCover
-                    }.groupBy {
-                        it.parent
-                            ?.relativeTo(contentRoot)
-                            ?.toString()
-                            .orEmpty()
+                    }.groupBy { page ->
+                        val parent = page.parent
+                        if (parent == null || parent == contentRoot) "" else parent.relativeTo(contentRoot).toString()
                     }
             if (byDirectory.keys.any(String::isNotBlank)) {
-                byDirectory.entries.forEachIndexed { chapterIndex, (name, images) ->
+                val ordered = orderedChapterNames(contentRoot, byDirectory.keys)
+                if (explicitCover == null) cover = byDirectory.getValue(ordered.keys.first()).first()
+                ordered.entries.forEachIndexed { chapterIndex, (name, chapterTitle) ->
                     val chapterId = chapterIndex.toString()
                     val directory = target / chapterId
                     fileSystem.createDirectories(directory)
+                    val images = byDirectory.getValue(name)
                     images.forEachIndexed { pageIndex, source -> copyPage(source, directory, pageIndex) }
-                    chapters[chapterId] = name.ifBlank { "Chapter ${chapterIndex + 1}" }
+                    chapters[chapterId] = chapterTitle.ifBlank { "Chapter ${chapterIndex + 1}" }
                     downloaded += chapterId
                 }
             } else {
@@ -565,6 +561,8 @@ private class JvmArchiveService(
                 }
             }
         }
+        val coverName = "cover.${cover.extension()}"
+        fileSystem.copy(cover, target / coverName)
         val comic =
             LocalComic(
                 comicId = UUID.randomUUID().toString(),
@@ -652,6 +650,41 @@ private class JvmArchiveService(
                     }
                 }
             }
+        }
+    }
+
+    // Prime's index is an ordered dictionary of directory names. Only match names already
+    // discovered on disk, never resolve paths from the JSON or drop chapters missing from it.
+    private fun orderedChapterNames(
+        root: Path,
+        directories: Set<String>,
+    ): Map<String, String> {
+        if (directories.isEmpty()) return emptyMap()
+        val index = runCatching { readChapterIndex(root) }.getOrNull()
+        return buildMap(directories.size) {
+            index?.forEach { (key, value) ->
+                val name = key.trim()
+                if (name !in directories || name.isEmpty() || '/' in name || '\\' in name) return@forEach
+                if (value !is JsonPrimitive || !value.isString) return@forEach
+                val title = value.content.trim()
+                if (title.isNotEmpty()) put(name, title)
+            }
+            for (name in directories) {
+                if (name !in this) put(name, name)
+            }
+        }
+    }
+
+    private fun readChapterIndex(root: Path): JsonObject? {
+        val file = root / CHAPTER_INDEX_FILE
+        val metadata = fileSystem.metadataOrNull(file) ?: return null
+        if (!metadata.isRegularFile || metadata.symlinkTarget != null) return null
+        if ((metadata.size ?: 0L) > MAX_CHAPTER_INDEX_BYTES) return null
+        return fileSystem.read(file) {
+            if (request(MAX_CHAPTER_INDEX_BYTES + 1)) return@read null
+            val text = readByteArray().decodeToString(throwOnInvalidSequence = true)
+            val json = Json.parseToJsonElement(text.removePrefix("\uFEFF")) as? JsonObject
+            json?.get("chapters") as? JsonObject
         }
     }
 
@@ -814,13 +847,21 @@ private class JvmArchiveService(
         zip: ZipOutputStream,
         directory: Path,
         prefix: String,
+        comic: LocalComic,
     ) {
+        var hasIndex = false
+        val included = mutableSetOf<String>()
+
         fun walk(current: Path) {
             fileSystem.list(current).sortedBy { path -> path.name.lowercase() }.forEach { path ->
+                if (current == directory && path.name.equals(CHAPTER_INDEX_FILE, ignoreCase = true)) hasIndex = true
                 val metadata = fileSystem.metadata(path)
                 if (metadata.isDirectory) {
                     walk(path)
                 } else {
+                    if (current.parent == directory && path.isChapterImage()) {
+                        included += current.name
+                    }
                     val relative = path.relativeTo(directory).toString().replace('\\', '/')
                     zip.putNextEntry(ZipEntry("$prefix/$relative"))
                     fileSystem.read(path) { inputStream().use { input -> input.copyTo(zip) } }
@@ -829,6 +870,19 @@ private class JvmArchiveService(
             }
         }
         walk(directory)
+        // Supply a portable index in the migration ZIP only. Existing index files are copied verbatim.
+        if (hasIndex || included.isEmpty() || comic.downloadedChapters.isEmpty()) return
+        val downloaded = comic.downloadedChapters.toSet()
+        val names = linkedMapOf<String, JsonPrimitive>()
+        ComicChapters.fromJson(comic.chapters)?.all?.forEach { chapter ->
+            if (chapter.id !in downloaded) return@forEach
+            val name = chapter.id.takeIf { it in included } ?: sanitizePathSegment(chapter.id)
+            val title = chapter.title.trim()
+            if (name in included && title.isNotEmpty() && name !in names) names[name] = JsonPrimitive(title)
+        }
+        if (names.isEmpty()) return
+        val index = buildJsonObject { put("chapters", JsonObject(names)) }.toString()
+        if (index.utf8Size() <= MAX_CHAPTER_INDEX_BYTES) zip.putText("$prefix/$CHAPTER_INDEX_FILE", index)
     }
 
     private fun copyDirectory(
@@ -861,8 +915,19 @@ private class JvmArchiveService(
     }
 
     private fun singleDirectoryOrSelf(root: Path): Path {
-        val entries = fileSystem.list(root).filterNot { it.name == "__MACOSX" }
+        val entries = fileSystem.list(root).filterNot { it.isFinderMetadata() }
         return if (entries.size == 1 && fileSystem.metadata(entries.single()).isDirectory) entries.single() else root
+    }
+
+    // Avoid sorting every page and querying the filesystem for images that cannot be the cover.
+    private fun firstChapterImage(directory: Path): Path? {
+        var first: Path? = null
+        for (page in fileSystem.list(directory)) {
+            if (!page.isChapterImage()) continue
+            if (first != null && page.name.compareTo(first.name, ignoreCase = true) >= 0) continue
+            if (fileSystem.metadata(page).isRegularFile) first = page
+        }
+        return first
     }
 
     private fun listImagesRecursively(root: Path): List<Path> {
@@ -870,12 +935,11 @@ private class JvmArchiveService(
 
         fun walk(directory: Path) {
             fileSystem.list(directory).forEach { path ->
+                if (path.isFinderMetadata()) return@forEach
                 val metadata = fileSystem.metadata(path)
                 if (metadata.isDirectory) {
                     walk(path)
-                } else if (path.extension().lowercase() in
-                    IMAGE_EXTENSIONS
-                ) {
+                } else if (metadata.isRegularFile && path.isChapterImage()) {
                     result += path
                 }
             }
@@ -883,13 +947,6 @@ private class JvmArchiveService(
         walk(root)
         return result.sortedBy { it.toString().lowercase() }
     }
-
-    private fun listImages(directory: Path): List<Path> =
-        fileSystem
-            .list(directory)
-            .filter { path ->
-                path.extension().lowercase() in IMAGE_EXTENSIONS && !fileSystem.metadata(path).isDirectory
-            }.sortedBy { path -> path.name.lowercase() }
 
     private fun safeArchiveTarget(
         root: Path,
@@ -965,6 +1022,11 @@ private fun ZipOutputStream.putText(
 }
 
 private fun Path.extension(): String = name.substringAfterLast('.', "jpg")
+
+private fun Path.isChapterImage(): Boolean =
+    !name.startsWith('.') && name.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
+
+private fun Path.isFinderMetadata(): Boolean = name == "__MACOSX" || name == ".DS_Store" || name.startsWith("._")
 
 private fun Path.nameWithoutExtension(): String = name.substringBeforeLast('.')
 
@@ -1043,6 +1105,8 @@ private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "jpe", "png", "webp", "gif",
 
 private val CHAPTER_NOTES = Regex("(?:^|;\\s*)(.+?):\\s*(\\d+)-(\\d+)(?=;|$)")
 
+private const val CHAPTER_INDEX_FILE = "venera_chapters.json"
+private const val MAX_CHAPTER_INDEX_BYTES = 2L * 1_024 * 1_024
 private const val MAX_ARCHIVE_ENTRIES = 100_000
 private const val MAX_ARCHIVE_PATH_SEGMENTS = 256
 private const val MAX_ARCHIVE_ENTRY_BYTES = 2L * 1_024 * 1_024 * 1_024

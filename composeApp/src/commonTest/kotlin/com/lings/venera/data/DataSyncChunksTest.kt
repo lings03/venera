@@ -31,7 +31,10 @@ class DataSyncChunksTest {
         assertEquals(snapshot, assembled)
         assertEquals(snapshot.keys.toList(), assembled.keys.toList())
         // 3,000 elements at about 128 per chunk: far fewer requests than elements, far smaller chunks than all.
-        val favoriteChunks = split.manifest.fields.getValue("favoriteItems").chunks
+        val favoriteChunks =
+            split.manifest.fields
+                .getValue("favoriteItems")
+                .chunks
         assertTrue(favoriteChunks.size in 8..80, "${favoriteChunks.size} chunks")
     }
 

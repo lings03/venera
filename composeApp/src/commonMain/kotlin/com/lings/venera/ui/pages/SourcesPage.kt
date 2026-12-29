@@ -24,6 +24,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -260,7 +263,7 @@ private fun SourcesPageContent(
     var refreshing by remember { mutableStateOf(false) }
     var refreshQueued by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var sourceUrl by remember { mutableStateOf("") }
+    val sourceUrl = remember { TextFieldState() }
     var showAddSource by remember { mutableStateOf(false) }
     var showCheckAll by remember { mutableStateOf(false) }
     var installing by remember { mutableStateOf(false) }
@@ -361,7 +364,7 @@ private fun SourcesPageContent(
             when (val result = container.sourceService.installCode(fileName, code)) {
                 is AppResult.Success -> {
                     showAddSource = false
-                    sourceUrl = ""
+                    sourceUrl.clearText()
                     getString(Res.string.installed_name, result.value.name)
                 }
 
@@ -445,11 +448,11 @@ private fun SourcesPageContent(
         dismissText = stringResource(Res.string.close),
         dismissEnabled = !installing,
     ) {
+        val url = sourceUrl.text.toString().trim()
         TextField(
-            value = sourceUrl,
-            onValueChange = { sourceUrl = it },
+            state = sourceUrl,
             label = stringResource(Res.string.url),
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions =
                 KeyboardOptions(
                     keyboardType = KeyboardType.Uri,
@@ -465,15 +468,9 @@ private fun SourcesPageContent(
             SourceActionButton(
                 icon = MiuixIcons.Symbol.Add.vector,
                 label = stringResource(if (installing) Res.string.installing else Res.string.add),
-                enabled =
-                    !installing &&
-                        (
-                            sourceUrl.trim().startsWith("http://") ||
-                                sourceUrl.trim().startsWith("https://")
-                        ),
+                enabled = !installing && (url.startsWith("http://") || url.startsWith("https://")),
                 primary = true,
                 onClick = {
-                    val url = sourceUrl.trim()
                     scope.launch {
                         installing = true
                         message =
@@ -505,7 +502,7 @@ private fun SourcesPageContent(
                                 ) {
                                     is AppResult.Success -> {
                                         showAddSource = false
-                                        sourceUrl = ""
+                                        sourceUrl.clearText()
                                         getString(Res.string.installed_name, result.value.name)
                                     }
 

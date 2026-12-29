@@ -1051,4 +1051,18 @@
   <string name="restore_window">Restore window</string>
   <string name="close_window">Close window</string>
   <string name="web_login_tab">Web</string>
+  <string name="edit_home">Edit Home</string>
+  <string name="home_covers">Covers</string>
+  <string name="home_text_only">Text</string>
+  <string name="home_hide">Hide</string>
+  <string name="search_settings">Search settings</string>
+  <string name="no_matching_settings">No matching settings</string>
+  <string name="settings_theme_keywords">dark light automatic night</string>
+  <string name="settings_blur_keywords">transparency glass vibrancy</string>
+  <string name="settings_reading_keywords">vertical horizontal scrolling webtoon direction</string>
+  <string name="settings_filter_keywords">eye comfort blue light dim brightness</string>
+  <string name="settings_preload_keywords">prefetch preload</string>
+  <string name="settings_tap_keywords">gestures zones tap areas</string>
+  <string name="settings_sync_keywords">cloud sync account server password</string>
+  <string name="webdav_connection">WebDAV</string>
 </resources>

@@ -397,7 +397,8 @@ private class ChapterOrderScene(
                     node.config.getOrNull(SemanticsActions.ScrollToIndex)?.action != null
                 },
             )
-        assertNotNull(scrollNode.config.getOrNull(SemanticsActions.ScrollToIndex)?.action).invoke(index)
+        val scroll = assertNotNull(scrollNode.config.getOrNull(SemanticsActions.ScrollToIndex)?.action)
+        assertTrue(scroll(index))
         frames(60)
     }
 
@@ -416,7 +417,8 @@ private class ChapterOrderScene(
                         node.config.getOrNull(SemanticsActions.ScrollBy)?.action != null
                 },
             )
-        assertNotNull(scrollable.config.getOrNull(SemanticsActions.ScrollBy)?.action).invoke(0f, amount)
+        val scroll = assertNotNull(scrollable.config.getOrNull(SemanticsActions.ScrollBy)?.action)
+        assertTrue(scroll(0f, amount))
         frames(60)
     }
 

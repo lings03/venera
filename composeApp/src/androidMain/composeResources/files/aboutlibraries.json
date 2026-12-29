@@ -2223,7 +2223,7 @@
     },
     {
       "uniqueId": "io.github.dokar3:quickjs-kt",
-      "artifactVersion": "1.1.4",
+      "artifactVersion": "1.1.5",
       "name": "quickjs-kt",
       "description": "A QuickJS binding for idiomatic Kotlin, with Async/DSL/ES Modules support.",
       "website": "https://github.com/dokar3/quickjs-kt",

@@ -17,6 +17,33 @@ import kotlin.test.assertTrue
 
 class SyncExclusionsStoreTest {
     @Test
+    fun previousAppearanceSelectionKeepsTheHomeLayoutLocalUntilCleared() =
+        runBlocking {
+            val root = Files.createTempDirectory("venera-appearance-legacy").toFile().toOkioPath()
+            try {
+                val category = SyncExclusionCategory.Appearance
+                val legacy = (category.fields - "homeSectionModes").joinToString(",")
+                assertTrue(SyncExclusions.isSelected(legacy, category))
+                assertFalse("homeSectionModes" in SyncExclusions.excludedFields("theme_mode,color"))
+                val store = SettingsStore(FileSystem.SYSTEM, root).also { it.load() }
+                val layout = mapOf("history" to "text")
+                store.update { it.copy(disableSyncFields = legacy, homeSectionModes = layout) }
+                assertFalse("homeSectionModes" in store.syncSnapshot().getValue("settings").jsonObject)
+                val remote = SettingsCodec.parseDocument("""{"settings":{"homeSectionModes":{}}}""")
+                store.applySyncSnapshot(remote)
+                assertEquals(layout, store.settings.value.homeSectionModes)
+                store.update { it.copy(disableSyncFields = SyncExclusions.setSelected(legacy, category, false)) }
+                store.applySyncSnapshot(remote)
+                assertTrue(
+                    store.settings.value.homeSectionModes
+                        .isEmpty(),
+                )
+            } finally {
+                FileSystem.SYSTEM.deleteRecursively(root)
+            }
+        }
+
+    @Test
     fun legacyRepositoryExclusionProtectsNewRepositoryFieldsInBothDirections() =
         runBlocking {
             val root = Files.createTempDirectory("venera-repository-exclusions").toFile().toOkioPath()

@@ -95,7 +95,7 @@ import com.lings.venera.ui.vector
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.todayIn
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Card
@@ -122,7 +122,7 @@ fun ReadingStatisticsPage(
     val scope = rememberCoroutineScope()
     var range by remember { mutableStateOf(initialRange) }
     var confirmClear by remember { mutableStateOf(false) }
-    val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
+    val today = remember { Clock.System.todayIn(TimeZoneContext.System.currentTimeZone()) }
     val summary = remember(entries, range, today) { entries?.let { summarizeReadingStats(it, range, today) } }
     val gridState = rememberLazyGridState()
     val paused = settings.readingStatisticsPaused

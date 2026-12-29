@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -45,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,8 +55,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -66,9 +70,9 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import com.lings.venera.AppContainer
 import com.lings.venera.data.DataSyncPhase
-import com.lings.venera.data.HOME_HISTORY_LIMIT
 import com.lings.venera.data.HOME_LIBRARY_LIMIT
 import com.lings.venera.data.followedUpdateCount
+import com.lings.venera.data.homeHistoryLimit
 import com.lings.venera.generated.resources.Res
 import com.lings.venera.generated.resources.about
 import com.lings.venera.generated.resources.add_comic_source
@@ -100,6 +104,7 @@ import com.lings.venera.generated.resources.disabled_set_a_pin_to_enable
 import com.lings.venera.generated.resources.download
 import com.lings.venera.generated.resources.download_data
 import com.lings.venera.generated.resources.downloading_data
+import com.lings.venera.generated.resources.edit_home
 import com.lings.venera.generated.resources.enabled_with_system_authentication_and_pin_fallback
 import com.lings.venera.generated.resources.explore
 import com.lings.venera.generated.resources.explore_pages_categories_and_rankings_appear_here_after_a_source_is_installed
@@ -149,8 +154,12 @@ import com.lings.venera.generated.resources.view_and_export_application_logs
 import com.lings.venera.i18n.localizedString
 import com.lings.venera.model.Comic
 import com.lings.venera.model.HistoryItem
+import com.lings.venera.settings.HomeMode
+import com.lings.venera.settings.HomeSection
 import com.lings.venera.settings.explorePageDisplayMode
+import com.lings.venera.settings.homeMode
 import com.lings.venera.settings.toggleExplorePageDisplayMode
+import com.lings.venera.settings.withHomeEdits
 import com.lings.venera.ui.AppRoute
 import com.lings.venera.ui.LocalNavigationPageVisible
 import com.lings.venera.ui.LocalVeneraPageBackdrop
@@ -162,15 +171,16 @@ import com.lings.venera.ui.comicCoverSharedKey
 import com.lings.venera.ui.components.AppActionTone
 import com.lings.venera.ui.components.AppImage
 import com.lings.venera.ui.components.AppInlineAction
+import com.lings.venera.ui.components.AppOverlayPresence
 import com.lings.venera.ui.components.AppTabRow
 import com.lings.venera.ui.components.AppTopBarActions
 import com.lings.venera.ui.components.ComicGridSkeleton
-import com.lings.venera.ui.components.ComicShelf
 import com.lings.venera.ui.components.ComicShelfEntry
 import com.lings.venera.ui.components.GroupedListSkeleton
 import com.lings.venera.ui.components.MessageState
 import com.lings.venera.ui.components.PageScaffold
 import com.lings.venera.ui.components.appMenuItem
+import com.lings.venera.ui.components.rememberSettingsCoroutineScope
 import com.lings.venera.ui.navigation.LocalRootNavigationBottomPadding
 import com.lings.venera.ui.navigation.withRootNavigationBottomPadding
 import com.lings.venera.ui.rememberVeneraBackdrop
@@ -179,7 +189,7 @@ import com.lings.venera.ui.vector
 import com.lings.venera.ui.windowChromeMaterialColor
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonElement
@@ -283,16 +293,45 @@ fun HomePage(
 ) {
     val initialDashboard = container.homeDashboardSnapshot
     val settings by container.settingsStore.settings.collectAsState()
-    val historiesFlow = remember(container.database) { container.database.history.recent(HOME_HISTORY_LIMIT) }
-    val histories by historiesFlow.collectAsState(initialDashboard.histories)
+    val settingsScope = rememberSettingsCoroutineScope()
+    var editing by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var edits by remember { mutableStateOf(emptyMap<HomeSection, HomeMode>()) }
+    val modes = if (editing) settings.homeSectionModes.withHomeEdits(edits) else settings.homeSectionModes
+    val continueMode = modes.homeMode(HomeSection.Continue)
+    val historyMode = modes.homeMode(HomeSection.History)
+    val readLaterMode = modes.homeMode(HomeSection.ReadLater)
+    val localMode = modes.homeMode(HomeSection.Local)
+    val historyStart = if (continueMode == HomeMode.Hidden) 0 else 1
+    val historyLimit = modes.homeHistoryLimit()
+    val histories =
+        if (historyLimit == 0L) {
+            emptyList()
+        } else {
+            remember(container.database, historyLimit) { container.database.history.recent(historyLimit) }
+                .collectAsState(initialDashboard.histories)
+                .value
+        }
     val historyCount by container.database.history.count
         .collectAsState(initialDashboard.historyCount)
-    val readLaterFlow = remember(container.database) { container.database.readLater.recent(HOME_LIBRARY_LIMIT) }
-    val readLater by readLaterFlow.collectAsState(initialDashboard.readLater)
+    val readLater =
+        if (readLaterMode == HomeMode.Hidden) {
+            emptyList()
+        } else {
+            remember(container.database) { container.database.readLater.recent(HOME_LIBRARY_LIMIT) }
+                .collectAsState(initialDashboard.readLater)
+                .value
+        }
     val readLaterCount by container.database.readLater.count
         .collectAsState(initialDashboard.readLaterCount)
-    val localComicsFlow = remember(container.database) { container.database.localComics.recent(HOME_LIBRARY_LIMIT) }
-    val localComics by localComicsFlow.collectAsState(initialDashboard.localComics)
+    val localComics =
+        if (localMode == HomeMode.Hidden) {
+            emptyList()
+        } else {
+            remember(container.database) { container.database.localComics.recent(HOME_LIBRARY_LIMIT) }
+                .collectAsState(initialDashboard.localComics)
+                .value
+        }
     val localComicCount by container.database.localComics.count
         .collectAsState(initialDashboard.localComicCount)
     val imageFavoriteCount by
@@ -303,8 +342,8 @@ fun HomePage(
             container.database.favorites.followedUpdateCount(settings)
         }
     val followedUpdateCount by followedUpdateCountFlow.collectAsState(initialDashboard.followedUpdateCount)
-    val storedSources by container.database.sources.sources
-        .collectAsState(initialDashboard.storedSources)
+    val sourceCount by container.database.sources.count
+        .collectAsState(initialDashboard.sourceCount)
     val sourceUpdates by container.sourceService.availableUpdates.collectAsState()
     val syncStatus by container.dataSyncService.status.collectAsState()
     val availableAppUpdate by container.appUpdateService.availableUpdate.collectAsState()
@@ -390,7 +429,7 @@ fun HomePage(
             HomeShortcut(
                 title = stringResource(Res.string.comic_source),
                 icon = MiuixIcons.Symbol.Store.vector,
-                badge = storedSources.size.takeIf { it > 0 }?.toString(),
+                badge = sourceCount.takeIf { it > 0 }?.toString(),
                 onClick = { navigate(AppRoute.Sources) },
             ),
         )
@@ -398,7 +437,14 @@ fun HomePage(
         title = stringResource(Res.string.home),
         modifier = modifier,
         isContentScrolled = listState.canScrollBackward,
-        actions = { AppTopBarActions(actions = actions) },
+        actions = {
+            val edit =
+                appMenuItem(stringResource(Res.string.edit_home), MiuixIcons.Symbol.Tune.vector) {
+                    edits = emptyMap()
+                    editing = true
+                }
+            AppTopBarActions(actions = listOf(edit) + actions)
+        },
     ) { padding ->
         val gutter = Modifier.padding(horizontal = 16.dp)
         LazyColumn(
@@ -433,37 +479,39 @@ fun HomePage(
             }
             if (
                 shouldShowHomeGettingStarted(
-                    hasHistory = histories.isNotEmpty(),
-                    hasLocalComics = localComics.isNotEmpty(),
-                    hasReadLater = readLater.isNotEmpty(),
+                    hasHistory = historyCount > 0L,
+                    hasLocalComics = localComicCount > 0L,
+                    hasReadLater = readLaterCount > 0L,
                 )
             ) {
                 item(key = "home-start-reading") {
                     HomeGettingStarted(
-                        needsSource = storedSources.isEmpty(),
+                        needsSource = sourceCount == 0L,
                         modifier = gutter,
                         onClick = {
-                            navigate(if (storedSources.isEmpty()) AppRoute.Sources else AppRoute.Search())
+                            navigate(if (sourceCount == 0L) AppRoute.Sources else AppRoute.Search())
                         },
                     )
                 }
             }
             item(key = "home-lead") {
                 HomeLead(
-                    latest = histories.firstOrNull(),
+                    latest = histories.firstOrNull()?.takeUnless { continueMode == HomeMode.Hidden },
+                    showCover = continueMode == HomeMode.Covers,
                     shortcuts = shortcuts,
                     modifier = gutter,
                     onContinueReading = { item -> openComic(item.toComic()) },
                 )
             }
-            if (histories.size > 1) {
+            if (historyMode != HomeMode.Hidden && histories.size > historyStart) {
                 item(key = "home-history") {
-                    ComicShelf(
+                    HomeShelf(
+                        mode = historyMode,
                         title = stringResource(Res.string.history),
                         scale = settings.comicTileScale,
                         onSeeAll = { navigate(AppRoute.History) },
                         entries =
-                            histories.drop(1).map { item ->
+                            histories.drop(historyStart).map { item ->
                                 ComicShelfEntry(
                                     comic = item.toComic(),
                                     caption = homeReadingProgress(item.pageIndex, item.maxPage),
@@ -474,9 +522,10 @@ fun HomePage(
                     )
                 }
             }
-            if (readLater.isNotEmpty()) {
+            if (readLaterMode != HomeMode.Hidden && readLater.isNotEmpty()) {
                 item(key = "home-read-later") {
-                    ComicShelf(
+                    HomeShelf(
+                        mode = readLaterMode,
                         title = stringResource(Res.string.read_later),
                         scale = settings.comicTileScale,
                         onSeeAll = { navigate(AppRoute.ReadLater) },
@@ -495,9 +544,10 @@ fun HomePage(
                     )
                 }
             }
-            if (localComics.isNotEmpty()) {
+            if (localMode != HomeMode.Hidden && localComics.isNotEmpty()) {
                 item(key = "home-local-comics") {
-                    ComicShelf(
+                    HomeShelf(
+                        mode = localMode,
                         title = stringResource(Res.string.local_comics),
                         scale = settings.comicTileScale,
                         onSeeAll = { navigate(AppRoute.LocalComics) },
@@ -533,6 +583,32 @@ fun HomePage(
             }
         }
     }
+    AppOverlayPresence(editing) { visible ->
+        HomeSectionsSheet(
+            show = visible,
+            modes = modes,
+            saving = saving,
+            onEdit = { section, mode -> edits = edits + (section to mode) },
+            onReset = { edits = HomeSection.entries.associateWith { HomeMode.Covers } },
+            onDismiss = { if (!saving) editing = false },
+            onConfirm = {
+                if (!saving) {
+                    saving = true
+                    val changes = edits
+                    settingsScope.launch {
+                        try {
+                            container.settingsStore.update {
+                                it.copy(homeSectionModes = it.homeSectionModes.withHomeEdits(changes))
+                            }
+                            editing = false
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }
+            },
+        )
+    }
 }
 
 private fun HistoryItem.toComic(): Comic =
@@ -562,6 +638,7 @@ internal fun homeReadingFraction(pageIndex: Int, maxPage: Int?): Float? =
 @Composable
 private fun ContinueReadingCard(
     item: HistoryItem,
+    showCover: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -575,36 +652,42 @@ private fun ContinueReadingCard(
         onClick = onClick,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            AppImage(
-                model = item.cover,
-                sourceKey = item.sourceKey,
-                contentDescription = null,
-                modifier = Modifier.matchParentSize().blur(40.dp),
-                contentScale = ContentScale.Crop,
-            )
-            Box(
-                modifier =
-                    Modifier
-                        .matchParentSize()
-                        .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.78F)),
-            )
+            if (showCover && LocalVisualEffectsEnabled.current) {
+                AppImage(
+                    model = item.cover,
+                    sourceKey = item.sourceKey,
+                    comicId = item.comicId,
+                    contentDescription = null,
+                    modifier = Modifier.matchParentSize().blur(40.dp),
+                    contentScale = ContentScale.Crop,
+                )
+                Box(
+                    modifier =
+                        Modifier
+                            .matchParentSize()
+                            .background(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.78F)),
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxSize().padding(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppImage(
-                    model = item.cover,
-                    sourceKey = item.sourceKey,
-                    contentDescription = item.title,
-                    modifier =
-                        Modifier
-                            .width(84.dp)
-                            .aspectRatio(0.7F)
-                            .clip(RoundedCornerShape(12.dp))
-                            .sharedComicCoverElement(comicCoverSharedKey(item.key)),
-                    contentScale = ContentScale.Crop,
-                )
+                if (showCover) {
+                    AppImage(
+                        model = item.cover,
+                        sourceKey = item.sourceKey,
+                        comicId = item.comicId,
+                        contentDescription = item.title,
+                        modifier =
+                            Modifier
+                                .width(84.dp)
+                                .aspectRatio(0.7F)
+                                .clip(RoundedCornerShape(12.dp))
+                                .sharedComicCoverElement(comicCoverSharedKey(item.key)),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
                 Column(modifier = Modifier.weight(1F)) {
                     Text(
                         text = stringResource(Res.string.continue_reading),
@@ -654,6 +737,7 @@ private fun ContinueReadingCard(
 @Composable
 private fun HomeLead(
     latest: HistoryItem?,
+    showCover: Boolean,
     shortcuts: List<HomeShortcut>,
     modifier: Modifier = Modifier,
     onContinueReading: (HistoryItem) -> Unit,
@@ -661,27 +745,36 @@ private fun HomeLead(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val fontScale = LocalDensity.current.fontScale
         val stackedColumns = homeShortcutColumnCount(maxWidth, fontScale)
-        if (latest != null && maxWidth >= HOME_LEAD_SPLIT_MIN_WIDTH) {
-            // A fixed height, because covers and the grid may use subcomposition and cannot report intrinsics.
-            Row(
-                modifier = Modifier.fillMaxWidth().height(HOME_LEAD_SPLIT_HEIGHT * fontScale.coerceAtLeast(1F)),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                ContinueReadingCard(
-                    item = latest,
-                    modifier = Modifier.weight(1F).fillMaxHeight(),
-                    onClick = { onContinueReading(latest) },
-                )
-                HomeShortcutGrid(
-                    shortcuts = shortcuts,
-                    columns = 4,
-                    modifier = Modifier.weight(1F).fillMaxHeight(),
-                )
+        if (latest != null && maxWidth >= HOME_LEAD_SPLIT_MIN_WIDTH * fontScale.coerceAtLeast(1F)) {
+            // Measure the actual shortcut labels and badges first. A fixed grid
+            // height clips the last row on some font families and display scales.
+            Layout(
+                modifier = Modifier.fillMaxWidth(),
+                content = {
+                    ContinueReadingCard(item = latest, showCover = showCover, onClick = { onContinueReading(latest) })
+                    HomeShortcutGrid(shortcuts = shortcuts, columns = 4)
+                },
+            ) { children, constraints ->
+                val gap = 12.dp.roundToPx()
+                val gridWidth = (constraints.maxWidth - gap) / 2
+                val grid =
+                    children[1].measure(
+                        Constraints(
+                            minWidth = gridWidth,
+                            maxWidth = gridWidth,
+                            minHeight = (HOME_LEAD_SPLIT_HEIGHT * fontScale.coerceAtLeast(1F)).roundToPx(),
+                        ),
+                    )
+                val lead = children[0].measure(Constraints.fixed(constraints.maxWidth - gridWidth - gap, grid.height))
+                layout(constraints.maxWidth, grid.height) {
+                    lead.placeRelative(0, 0)
+                    grid.placeRelative(lead.width + gap, 0)
+                }
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 latest?.let { item ->
-                    ContinueReadingCard(item = item, onClick = { onContinueReading(item) })
+                    ContinueReadingCard(item = item, showCover = showCover, onClick = { onContinueReading(item) })
                 }
                 HomeShortcutGrid(
                     shortcuts = shortcuts,
@@ -855,7 +948,7 @@ private fun Long.formatHomeTime(): String =
     runCatching {
         Instant
             .fromEpochMilliseconds(this)
-            .toLocalDateTime(TimeZone.currentSystemDefault())
+            .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
             .let { time ->
                 val minute = time.minute.toString().padStart(2, '0')
                 "${time.month.number}-${time.day} ${time.hour}:$minute"
@@ -1372,7 +1465,31 @@ fun SettingsPage(
 ) {
     val settings by container.settingsStore.settings.collectAsState()
     val listState = rememberLazyListState()
-    val content: @Composable (PaddingValues) -> Unit = { padding ->
+    val resultsState = rememberLazyListState()
+    val focusManager = LocalFocusManager.current
+    var query by rememberSaveable { mutableStateOf("") }
+    val terms = remember(query) { settingTerms(query) }
+    val searching = terms.isNotEmpty()
+    val activeList = if (searching) resultsState else listState
+    val index = if (searching) rememberSettingsIndex(settings, container.platformServices) else null
+    val matches = remember(index, terms) { index?.matchingSettings(terms) }
+
+    fun open(result: SettingResult) {
+        focusManager.clearFocus()
+        navigate(result.route)
+    }
+
+    val searchBar: @Composable () -> Unit = {
+        SettingsSearchField(
+            query = query,
+            onChange = {
+                if (it != query) resultsState.requestScrollToItem(0)
+                query = it
+            },
+            onSubmit = { matches?.firstOrNull()?.let(::open) },
+        )
+    }
+    val groups: @Composable (PaddingValues) -> Unit = { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
@@ -1495,20 +1612,33 @@ fun SettingsPage(
             }
         }
     }
+    val content: @Composable (PaddingValues) -> Unit = { padding ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = SettingsColumnWidth).fillMaxWidth()) {
+                if (searching) {
+                    SettingsSearchResults(matches, terms, resultsState, padding, ::open)
+                } else {
+                    groups(padding)
+                }
+            }
+        }
+    }
     if (onBack == null) {
         RootPageScaffold(
             title = stringResource(Res.string.settings),
             modifier = modifier,
-            isContentScrolled = listState.canScrollBackward,
+            isContentScrolled = activeList.canScrollBackward,
+            bottomContent = searchBar,
             content = content,
         )
     } else {
         PageScaffold(
             title = stringResource(Res.string.settings),
-            isContentScrolled = listState.canScrollBackward,
+            isContentScrolled = activeList.canScrollBackward,
             onBack = onBack,
             modifier = modifier,
             largeTopBar = true,
+            bottomContent = searchBar,
             content = content,
         )
     }

@@ -146,7 +146,9 @@ object AppLogger {
     }
 
     private fun closePersistentWriter() {
-        runCatching { persistentLogWriter?.close() }
+        runCatching { persistentLogWriter?.close() }.onFailure { throwable ->
+            platformLog(LogLevel.Warning, "Log", "Could not close the persistent log file: ${throwable.message}")
+        }
         persistentLogWriter = null
     }
 

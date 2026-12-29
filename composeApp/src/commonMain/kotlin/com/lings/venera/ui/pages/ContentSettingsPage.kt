@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -100,6 +103,7 @@ import com.lings.venera.ui.components.PageScaffold
 import com.lings.venera.ui.components.SectionTitle
 import com.lings.venera.ui.components.SettingsSwitch
 import com.lings.venera.ui.components.rememberSettingsCoroutineScope
+import com.lings.venera.ui.components.rememberSettingsListState
 import com.lings.venera.ui.vector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -304,7 +308,7 @@ fun ContentSettingsPage(
         return
     }
 
-    val listState = rememberLazyListState()
+    val listState = rememberSettingsListState()
     PageScaffold(
         title = stringResource(Res.string.content_and_favorites),
         onBack = onBack,
@@ -845,8 +849,8 @@ private fun KeywordSettingsPage(
     normalize: (String) -> String = String::trim,
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
-    var draft by remember { mutableStateOf("") }
-    val normalizedDraft = normalize(draft)
+    val draft = remember { TextFieldState() }
+    val normalizedDraft = normalize(draft.text.toString())
 
     AppDialog(
         show = showAddDialog,
@@ -858,15 +862,14 @@ private fun KeywordSettingsPage(
         onConfirm = {
             onKeywordsChange(keywords + normalizedDraft)
             showAddDialog = false
-            draft = ""
+            draft.clearText()
         },
     ) {
         TextField(
-            value = draft,
-            onValueChange = { draft = it },
+            state = draft,
             modifier = Modifier.fillMaxWidth(),
             label = fieldLabel,
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
         )
     }
     val listState = rememberLazyListState()
@@ -877,7 +880,7 @@ private fun KeywordSettingsPage(
         actions = {
             IconButton(
                 onClick = {
-                    draft = ""
+                    draft.clearText()
                     showAddDialog = true
                 },
             ) {

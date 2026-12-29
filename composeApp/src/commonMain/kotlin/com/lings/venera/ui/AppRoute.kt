@@ -11,6 +11,12 @@ sealed interface AppRoute {
 
     data object Settings : AppRoute
 
+    data class Setting(
+        val page: AppRoute,
+        val section: Int,
+        val title: String,
+    ) : AppRoute
+
     data object Sources : AppRoute
 
     data object SourceRepositories : AppRoute

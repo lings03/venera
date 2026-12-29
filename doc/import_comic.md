@@ -61,8 +61,31 @@ Cover image is optional.
 If there is a file named `cover.[ext]` in the directory, it will be considered as the cover image.
 Otherwise, the first image will be considered as the cover image.
 
-The name of directory will be used as comic title. And the name of chapter directory will be used as
-chapter title.
+The directory name becomes the comic title. Chapter titles default to directory names.
+
+### Optional chapter names and order
+
+When importing a new book or scanning for books, Venera reads the
+[Venera Prime chapter index](https://github.com/venera-app/venera-prime/commit/8e369c5d5e4cb875afd286b305fc6e4cbf9419ee)
+from `venera_chapters.json` in the book's root directory. For example, a book with folders
+`001` and `bonus` can open with the special chapter first.
+
+```json
+{
+  "chapters": {
+    "bonus": "Prologue",
+    "001": "The first day"
+  }
+}
+```
+
+Only existing chapter folders with images are matched. Other folders follow in their usual order.
+Missing folders and invalid entries are skipped. An unreadable index or one larger than 2 MiB
+falls back to folder names. A scan does not rearrange books already in the library.
+
+The same index works inside a multi-chapter archive. Explicit chapter metadata in the archive
+takes priority. Migration ZIPs include an index for downloaded chapters when the book has none.
+Export leaves the original files unchanged.
 
 ## Archive
 

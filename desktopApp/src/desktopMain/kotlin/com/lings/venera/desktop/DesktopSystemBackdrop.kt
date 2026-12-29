@@ -84,6 +84,22 @@ internal class DesktopSystemBackdropController(
 
     var isActive by mutableStateOf(false)
         private set
+    var reduceTransparency by mutableStateOf(false)
+        private set
+
+    // Re-read after returning from System Settings, without keeping a polling
+    // timer or a native observer alive after the AWT window is disposed.
+    fun refreshAccessibility(window: ComposeWindow) {
+        if (backend !is MacDesktopBackdrop || installedWindow !== window) return
+        runCatching {
+            MacMainQueue.dispatch {
+                val reduced = MacObjectiveC.reduceTransparency()
+                EventQueue.invokeLater {
+                    if (installedWindow === window) reduceTransparency = reduced
+                }
+            }
+        }.onFailure { AppLogger.warning("Window", "Could not read macOS accessibility settings", it) }
+    }
 
     fun install(window: ComposeWindow) {
         if (backend == null || installedWindow != null) return
@@ -165,6 +181,7 @@ internal class DesktopSystemBackdropController(
         installRetryTimer = null
         hierarchyListener?.let(window::removeHierarchyListener)
         hierarchyListener = null
+        refreshAccessibility(window)
         runCatching {
             backend?.install(window) { success ->
                 EventQueue.invokeLater {
@@ -277,7 +294,7 @@ private class WindowsDesktopBackdrop : NativeDesktopBackdrop {
             continuousAcrylic = false
             if (handle != null) {
                 WindowsComposition.disable(handle)
-                runCatching { WindowsDwm.clear(handle) }
+                runCatching { WindowsDwm.clear(handle) }.onFailure(throwable::addSuppressed)
             }
             AppLogger.warning("Window", "Could not enable Windows Desktop Acrylic", throwable)
         }.fold(
@@ -562,6 +579,8 @@ private const val WINDOWS_ACRYLIC_TINT_ALPHA = 1
 private class MacDesktopBackdrop : NativeDesktopBackdrop {
     @Volatile
     private var generation = 0L
+    private var installed: MacBackdropWindow? = null
+    private var darkAppearance: Boolean? = null
 
     override fun install(
         window: ComposeWindow,
@@ -569,17 +588,23 @@ private class MacDesktopBackdrop : NativeDesktopBackdrop {
     ) {
         val windowPointer = Pointer(window.windowHandle)
         val installGeneration = ++generation
+        val initialDark = darkAppearance
         runCatching {
             MacMainQueue.dispatch {
                 if (generation != installGeneration) return@dispatch
-                val result = runCatching { MacObjectiveC.installVisualEffect(windowPointer) }
+                val result = runCatching { MacObjectiveC.installVisualEffect(windowPointer, initialDark) }
                 EventQueue.invokeLater {
                     if (generation != installGeneration) return@invokeLater
-                    result.onSuccess { material -> AppLogger.info("Window", "macOS backdrop: $material") }
+                    result.onSuccess { backdrop ->
+                        installed = backdrop
+                        AppLogger.info("Window", "macOS backdrop: ${backdrop.material}")
+                        // The app's theme may have loaded while AppKit was installing the view.
+                        darkAppearance?.takeIf { it != initialDark }?.let(::applyAppearance)
+                    }
                     result.exceptionOrNull()?.let { throwable ->
                         AppLogger.warning("Window", "Could not enable macOS Vibrancy", throwable)
                     }
-                    onResult(result.isSuccess)
+                    onResult(installed != null)
                 }
             }
         }.onFailure { throwable ->
@@ -591,23 +616,55 @@ private class MacDesktopBackdrop : NativeDesktopBackdrop {
     override fun updateAppearance(
         dark: Boolean,
         tint: ComposeColor,
-    ) = Unit
+    ) {
+        if (dark == darkAppearance) return
+        darkAppearance = dark
+        applyAppearance(dark)
+    }
+
+    private fun applyAppearance(dark: Boolean) {
+        val backdrop = installed ?: return
+        val current = generation
+        runCatching {
+            MacMainQueue.dispatch {
+                if (generation == current) MacObjectiveC.updateAppearance(backdrop, dark)
+            }
+        }.onFailure { AppLogger.warning("Window", "Could not schedule macOS appearance update", it) }
+    }
 
     override fun detach() {
         // The window hierarchy owns the effect. Never queue removal using a pointer that
         // AppKit may already have released during window teardown.
         generation++
+        installed = null
     }
 }
 
+private class MacBackdropWindow(
+    val number: Long,
+    val handle: Pointer,
+    val material: String,
+)
+
 private object MacObjectiveC {
     private val library by lazy { NativeLibrary.getInstance("objc") }
+    private val appKit by lazy { NativeLibrary.getInstance("AppKit") }
     private val getClassFunction: Function by lazy { library.getFunction("objc_getClass") }
     private val registerSelectorFunction: Function by lazy { library.getFunction("sel_registerName") }
     private val messageSendFunction: Function by lazy { library.getFunction("objc_msgSend") }
     private val selectors = ConcurrentHashMap<String, Pointer>()
 
-    fun installVisualEffect(window: Pointer): String {
+    fun reduceTransparency(): Boolean {
+        val workspace = sendPointer(objectiveCClass("NSWorkspace"), "sharedWorkspace") ?: return false
+        return sendBool(workspace, "accessibilityDisplayShouldReduceTransparency")
+    }
+
+    fun installVisualEffect(
+        window: Pointer,
+        dark: Boolean?,
+    ): MacBackdropWindow {
+        val number = messageSendFunction.invokeLong(arrayOf(window, selector("windowNumber")))
+        if (dark != null) setWindowAppearance(window, dark)
         val contentView = sendPointer(window, "contentView").requirePointer("NSWindow.contentView")
         // AWT's content view hosts the Metal layers. Even its lowest subview can obscure
         // those layers. Keep AWT as the window's content view and put the material behind it.
@@ -635,7 +692,7 @@ private object MacObjectiveC {
             sendVoid(window, "setOpaque:", NATIVE_FALSE)
             sendVoid(window, "setBackgroundColor:", clearColor)
             sendVoid(window, "setHasShadow:", NATIVE_TRUE)
-            return if (glass) "Liquid Glass" else "Vibrancy"
+            return MacBackdropWindow(number, window, if (glass) "Liquid Glass" else "Vibrancy")
         } catch (throwable: Throwable) {
             if (addedToWindow) sendVoid(effectView, "removeFromSuperview")
             throw throwable
@@ -644,6 +701,34 @@ private object MacObjectiveC {
             sendVoid(effectView, "release")
         }
     }
+
+    fun updateAppearance(
+        backdrop: MacBackdropWindow,
+        dark: Boolean,
+    ) {
+        // Look up the live window on AppKit's queue rather than messaging a pointer
+        // retained by the AWT side after a close or a window-number change.
+        val app = sendPointer(objectiveCClass("NSApplication"), "sharedApplication") ?: return
+        val window = sendPointer(app, "windowWithWindowNumber:", backdrop.number) ?: return
+        if (window == backdrop.handle) setWindowAppearance(window, dark)
+    }
+
+    private fun setWindowAppearance(
+        window: Pointer,
+        dark: Boolean,
+    ) {
+        // Set the window, so both Vibrancy and Liquid Glass inherit the correct
+        // material even when the reader theme differs from the system appearance.
+        val symbol = if (dark) "NSAppearanceNameDarkAqua" else "NSAppearanceNameAqua"
+        val name = appKit.getGlobalVariableAddress(symbol).getPointer(0).requirePointer(symbol)
+        val appearance = sendPointer(objectiveCClass("NSAppearance"), "appearanceNamed:", name).requirePointer(symbol)
+        sendVoid(window, "setAppearance:", appearance)
+    }
+
+    private fun sendBool(
+        receiver: Pointer,
+        selectorName: String,
+    ): Boolean = messageSendFunction.invokeInt(arrayOf(receiver, selector(selectorName))) and 0xff != 0
 
     private fun newView(type: Pointer): Pointer {
         val allocated = sendPointer(type, "alloc").requirePointer("NSView.alloc")

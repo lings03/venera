@@ -15,6 +15,10 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -276,7 +280,7 @@ fun FavoriteFolderPage(
     var showSyncOptions by remember(folderName) { mutableStateOf(false) }
     var syncing by remember(folderName) { mutableStateOf(false) }
     var showRenameFolder by remember(folderName) { mutableStateOf(false) }
-    var renameFolderName by remember(folderName) { mutableStateOf(folderName) }
+    val renameFolderName = remember(folderName) { TextFieldState(folderName) }
     var renamingFolder by remember(folderName) { mutableStateOf(false) }
     var pendingDeleteFolder by remember(folderName) { mutableStateOf(false) }
     var deletingFolder by remember(folderName) { mutableStateOf(false) }
@@ -717,7 +721,7 @@ fun FavoriteFolderPage(
     }
 
     if (showRenameFolder && !isAllFolder) {
-        val normalizedName = renameFolderName.trim()
+        val normalizedName = renameFolderName.text.toString().trim()
         val folderNameExists =
             normalizedName == ALL_FAVORITES_FOLDER ||
                 folders.any { folder -> folder.name == normalizedName && folder.name != folderName }
@@ -774,11 +778,10 @@ fun FavoriteFolderPage(
             },
         ) {
             TextField(
-                value = renameFolderName,
-                onValueChange = { renameFolderName = it },
+                state = renameFolderName,
                 modifier = Modifier.fillMaxWidth(),
                 label = stringResource(Res.string.new_name),
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
             )
             if (folderNameExists) {
                 Text(
@@ -1063,7 +1066,7 @@ fun FavoriteFolderPage(
                                         appMenuItem(
                                             text = stringResource(Res.string.rename),
                                             onClick = {
-                                                renameFolderName = folderName
+                                                renameFolderName.setTextAndPlaceCursorAtEnd(folderName)
                                                 showRenameFolder = true
                                             },
                                             icon = MiuixIcons.Symbol.Edit.vector,
@@ -1416,7 +1419,7 @@ fun FavoriteFoldersPage(
     val density = LocalDensity.current
     val orderedFolders = remember { folders.toMutableStateList() }
     val latestFolders by rememberUpdatedState(folders)
-    var name by remember { mutableStateOf("") }
+    val name = remember { TextFieldState() }
     var editingName by remember { mutableStateOf<String?>(null) }
     var showFolderEditor by remember { mutableStateOf(false) }
     var savingFolder by remember { mutableStateOf(false) }
@@ -1428,11 +1431,11 @@ fun FavoriteFoldersPage(
     fun resetFolderEditor() {
         showFolderEditor = false
         editingName = null
-        name = ""
+        name.clearText()
     }
 
     fun saveFolder() {
-        val normalized = name.trim()
+        val normalized = name.text.toString().trim()
         val oldName = editingName
         if (
             savingFolder || normalized.isBlank() ||
@@ -1589,7 +1592,7 @@ fun FavoriteFoldersPage(
         }
     }
 
-    val normalizedName = name.trim()
+    val normalizedName = name.text.toString().trim()
     val folderNameExists =
         normalizedName == ALL_FAVORITES_FOLDER ||
             folders.any { folder -> folder.name == normalizedName && folder.name != editingName }
@@ -1609,12 +1612,11 @@ fun FavoriteFoldersPage(
         onConfirm = ::saveFolder,
     ) {
         TextField(
-            value = name,
-            onValueChange = { name = it },
+            state = name,
             enabled = !savingFolder,
             modifier = Modifier.fillMaxWidth(),
             label = stringResource(if (editingName == null) Res.string.new_folder_name else Res.string.new_name),
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
         )
         if (folderNameExists) {
             Text(
@@ -1638,7 +1640,7 @@ fun FavoriteFoldersPage(
                                 onClick = {
                                     actionFolderName = null
                                     editingName = folder.name
-                                    name = folder.name
+                                    name.setTextAndPlaceCursorAtEnd(folder.name)
                                     showFolderEditor = true
                                 },
                             ),
@@ -1770,7 +1772,7 @@ fun FavoriteFoldersPage(
             IconButton(
                 onClick = {
                     editingName = null
-                    name = ""
+                    name.clearText()
                     showFolderEditor = true
                 },
             ) {

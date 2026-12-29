@@ -18,6 +18,12 @@ SELECT *
 FROM cache_entry
 ORDER BY last_access_at ASC;
 
+selectCacheEvictionCandidates:
+SELECT *
+FROM cache_entry
+ORDER BY last_access_at ASC
+LIMIT ? OFFSET ?;
+
 sumCacheSize:
 SELECT IFNULL(SUM(size_bytes), 0)
 FROM cache_entry;

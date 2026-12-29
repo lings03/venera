@@ -10,6 +10,13 @@ import kotlin.test.assertTrue
 
 class ImageRepositoryLogicTest {
     @Test
+    fun thumbnailIdentityIncludesTheComicPassedToTheSourceCallback() {
+        val keys = listOf(null, "", "a", "b").map { id -> thumbnailCacheKey("source", "1", "cover-key", id) }
+        assertEquals(4, keys.toSet().size)
+        assertEquals(keys[2], thumbnailCacheKey("source", "1", "cover-key", "a"))
+    }
+
+    @Test
     fun cacheMaintenanceGateBatchesByWriteCountOrAccumulatedBytes() =
         runBlocking {
             val gate = CacheMaintenanceBatchGate(writeBatchSize = 3, byteBatchSize = 10L)

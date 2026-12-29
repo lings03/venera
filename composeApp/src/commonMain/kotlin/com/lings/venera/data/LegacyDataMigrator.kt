@@ -4,6 +4,7 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlCursor
 import com.lings.venera.core.AppJson
 import com.lings.venera.core.AppLogger
+import com.lings.venera.core.runCleanup
 import com.lings.venera.model.DownloadState
 import com.lings.venera.model.DownloadTask
 import com.lings.venera.model.FavoriteItem
@@ -125,7 +126,7 @@ object LegacyFiles {
             fileSystem.copy(source, temporary)
             fileSystem.atomicMove(temporary, target)
         }.onFailure { throwable ->
-            if (fileSystem.exists(temporary)) runCatching { fileSystem.delete(temporary) }
+            throwable.runCleanup { fileSystem.delete(temporary) }
             AppLogger.warning("Migration", "Failed to copy legacy file ${source.name}", throwable)
         }
     }
@@ -620,7 +621,9 @@ class LegacyDataMigrator(
             }
         // Android keeps a single connection while JdbcSqliteDriver can release the transaction
         // connection (and its attachment). Cleanup is therefore intentionally best effort.
-        runCatching { driver.execute(null, "DETACH DATABASE legacy", 0).value }
+        runCatching { driver.execute(null, "DETACH DATABASE legacy", 0).value }.onFailure { detachError ->
+            result.exceptionOrNull()?.addSuppressed(detachError)
+        }
         return result.getOrThrow()
     }
 

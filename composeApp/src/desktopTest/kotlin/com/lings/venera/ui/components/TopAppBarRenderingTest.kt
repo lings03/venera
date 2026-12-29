@@ -37,6 +37,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import javax.imageio.ImageIO
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -45,7 +46,9 @@ class TopAppBarRenderingTest {
     fun emptyCompactPageDoesNotShowButtonSurfacesByDefault() =
         renderHeader { header ->
             val pixels = header.pixels("empty-top")
-            assertTrue(distance(pixels.getRGB(364, 40), pixels.getRGB(200, 40)) < 2)
+            // Keep both probes clear of the centred title and the 12 dp test icon.
+            val y = header.contentTop / 2 + 12
+            assertTrue(distance(pixels.getRGB(364, y), pixels.getRGB(120, y)) < 2)
         }
 
     @Test
@@ -96,11 +99,12 @@ class TopAppBarRenderingTest {
             header.forceScrolled = true
             header.frames()
             val pixels = header.pixels("shadow-overflow")
-            // The compact header ends at y=56. Its shadow must still darken the page below it.
-            for (y in 55..60) {
+            // Compare the actual bottom edge with the same row clear of the button.
+            // MIUIX can change the compact bar height independently of the button.
+            for (y in (header.contentTop - 1)..(header.contentTop + 4)) {
                 assertTrue(
-                    brightness(pixels.getRGB(364, y)) < brightness(pixels.getRGB(200, y)) - 0.5,
-                    "Button shadow was clipped at y=$y",
+                    brightness(pixels.getRGB(364, y)) < brightness(pixels.getRGB(120, y)) - 0.5,
+                    "Button shadow was clipped at y=$y, header height ${header.contentTop}",
                 )
             }
         }
@@ -151,6 +155,8 @@ private fun renderHeader(assertions: suspend (HeaderScene) -> Unit) =
 
 private class HeaderScene {
     val listState = LazyListState()
+    var contentTop = 0
+        private set
     var showContent by mutableStateOf(false)
     var forceScrolled by mutableStateOf<Boolean?>(null)
     var effects by mutableStateOf(false)
@@ -175,6 +181,7 @@ private class HeaderScene {
                             }
                         },
                     ) { padding ->
+                        contentTop = padding.calculateTopPadding().value.roundToInt()
                         if (showContent) {
                             LazyColumn(
                                 state = listState,

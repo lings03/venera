@@ -1,5 +1,8 @@
 import org.jetbrains.compose.desktop.application.dsl.AotMode
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractProguardTask
+import java.nio.file.FileSystems
+import java.nio.file.Files
 import java.util.zip.ZipFile
 
 plugins {
@@ -11,6 +14,67 @@ plugins {
 }
 
 val veneraVersionName = providers.gradleProperty("venera.versionName").get()
+
+// These three dependencies ship natives for every OS in the same jar. Only trim
+// the merged release jar, before bytecode verification, signing and AOT training.
+// Keep the host copies as a fallback if a pre-extracted library cannot be loaded.
+val desktopNatives =
+    run {
+        val os = System.getProperty("os.name")
+        val arch = System.getProperty("os.arch")
+        when {
+            os.startsWith("Windows") && arch in setOf("amd64", "x86_64") -> {
+                setOf(
+                    "org/sqlite/native/Windows/x86_64/sqlitejdbc.dll",
+                    "com/sun/jna/win32-x86-64/jnidispatch.dll",
+                    "jni/windows_x64/quickjs.dll",
+                )
+            }
+
+            os.startsWith("Mac") && arch in setOf("aarch64", "arm64") -> {
+                setOf(
+                    "org/sqlite/native/Mac/aarch64/libsqlitejdbc.dylib",
+                    "com/sun/jna/darwin-aarch64/libjnidispatch.jnilib",
+                    "jni/macos_aarch64/libquickjs.dylib",
+                )
+            }
+
+            else -> {
+                emptySet()
+            }
+        }
+    }
+
+tasks.withType<AbstractProguardTask>().configureEach {
+    if (name != "proguardReleaseJars" || desktopNatives.isEmpty()) return@configureEach
+    val keep = desktopNatives
+    inputs.property("desktopNatives", keep)
+    val mergedJar = destinationDir.file("desktopApp-desktop.jar")
+    doLast {
+        val file = mergedJar.get().asFile
+        val before = file.length()
+        FileSystems.newFileSystem(file.toPath(), emptyMap<String, String>()).use { jar ->
+            for (path in keep) {
+                check(Files.isRegularFile(jar.getPath(path))) { "Missing desktop native library: $path" }
+            }
+            val native =
+                Regex(
+                    """(org/sqlite/native/.*/(lib)?sqlitejdbc|com/sun/jna/[^/]+/(lib)?jnidispatch|jni/[^/]+/(lib)?quickjs)\.[^/]+""",
+                )
+            val root = jar.getPath("/")
+            val unused =
+                Files.walk(root).use { entries ->
+                    entries
+                        .filter { path ->
+                            val name = root.relativize(path).toString()
+                            name !in keep && native.matches(name)
+                        }.toList()
+                }
+            unused.forEach(Files::delete)
+        }
+        logger.lifecycle("Removed ${before - file.length()} bytes of non-target native libraries")
+    }
+}
 
 tasks.withType<JavaExec>().configureEach {
     if (name.startsWith("hotRun") || name.startsWith("hotDev")) {
@@ -41,6 +105,10 @@ kotlin {
             implementation(kotlin("test"))
         }
     }
+}
+
+tasks.named<Test>("desktopTest") {
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
 
 // ProGuard does not read META-INF/services, so keep every provider it lists (and its no-arg
@@ -85,15 +153,12 @@ val windowsNativeResources =
     tasks.register("prepareWindowsNativeResources") {
         val runtimeJars = files(configurations.named("desktopRuntimeClasspath"))
         val output = layout.buildDirectory.dir("windowsNativeResources")
+        val resources = desktopNatives
+        inputs.property("nativeLibraries", resources)
         inputs.files(runtimeJars)
         outputs.dir(output)
         doLast {
-            val libraries =
-                mutableSetOf(
-                    "org/sqlite/native/Windows/x86_64/sqlitejdbc.dll",
-                    "com/sun/jna/win32-x86-64/jnidispatch.dll",
-                    "jni/windows_x64/quickjs.dll",
-                )
+            val libraries = resources.toMutableSet()
             val target =
                 output
                     .get()
@@ -127,6 +192,9 @@ compose.desktop {
         // JDK 25 reports AOT adapters it regenerates as warnings on stdout, which the headless CLI shares.
         jvmArgs("-Xlog:aot*=error")
         if (System.getProperty("os.name").contains("Mac", ignoreCase = true)) {
+            // Route Cmd+Q and Dock Quit through SwingWindow.onCloseRequest so
+            // pending WebDAV uploads and local state get the normal shutdown path.
+            jvmArgs("-Dapple.eawt.quitStrategy=CLOSE_ALL_WINDOWS")
             jvmArgs("--add-opens", "java.desktop/sun.lwawt=ALL-UNNAMED")
             jvmArgs("--add-opens", "java.desktop/sun.lwawt.macosx=ALL-UNNAMED")
         }

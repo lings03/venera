@@ -1,5 +1,6 @@
 package com.lings.venera.platform
 
+import com.lings.venera.core.runCleanup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.FileSystem
@@ -29,7 +30,7 @@ internal suspend fun saveImageToLocalDirectory(
         try {
             sink.buffer().use { it.write(bytes) }
         } catch (throwable: Throwable) {
-            runCatching { fileSystem.delete(destination) }
+            throwable.runCleanup { fileSystem.delete(destination) }
             throw throwable
         }
         destination.toString()

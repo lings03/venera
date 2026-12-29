@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -132,15 +133,11 @@ class DataSyncService(
     val status: StateFlow<DataSyncStatus> = mutableStatus.asStateFlow()
 
     val isAutoSyncEnabled: Boolean
-        get() {
-            val configured =
-                settingsStore.settings.value.webdav
-                    .isNotEmpty()
-            val enabled =
-                (implicitDataStore.data.value[WEB_DAV_AUTO_SYNC_KEY] as? JsonPrimitive)
-                    ?.booleanOrNull == true
-            return configured && enabled
-        }
+        get() = autoSyncEnabled(settingsStore.settings.value.webdav, implicitDataStore.data.value)
+
+    private fun autoSyncEnabled(webdav: List<String>, implicit: JsonObject): Boolean =
+        !webdav.firstOrNull().isNullOrBlank() &&
+            (implicit[WEB_DAV_AUTO_SYNC_KEY] as? JsonPrimitive)?.booleanOrNull == true
 
     fun start(downloadOnStart: Boolean = true) {
         if (started) return
@@ -153,33 +150,43 @@ class DataSyncService(
 
     private fun startObserver() {
         if (!started || observerJob != null) return
-        val queries = database.database
         observerJob =
             scope.launch {
-                merge(
-                    queries.historyQueries.countHistories().changes(),
-                    queries.favoritesQueries.selectFavoriteFolders().changes(),
-                    queries.readLaterQueries.countReadLaterItems().changes(),
-                    queries.imageFavoritesQueries.countImageFavorites().changes(),
-                    database.sources.changes
-                        .drop(1)
-                        .map { },
-                    cookies.changes.drop(1).map { },
-                    combine(settingsStore.settings, settingsStore.searchHistoryEntries) { settings, searchHistory ->
-                        SyncExclusions.snapshot(settings, searchHistory)
-                    }.distinctUntilChanged()
-                        .drop(1)
-                        .map { },
-                ).debounce(autoUploadDelayMillis.milliseconds).collect {
-                    if (isAutoSyncEnabled && currentConfig() != null) {
-                        // Not inside the observer: downloading first pauses (cancels) this observer
-                        // while the remote snapshot is applied.
-                        val upload = scope.launch { autoUpload() }
-                        autoUploadJob = upload
-                        upload.join()
+                // Offline and manual-only installs need neither database listeners nor a full
+                // serialized settings snapshot on startup and after every local preference edit.
+                combine(settingsStore.settings, implicitDataStore.data) { settings, implicit ->
+                    autoSyncEnabled(settings.webdav, implicit)
+                }.distinctUntilChanged()
+                    .collectLatest { enabled ->
+                        if (enabled) observeLocalChanges()
                     }
-                }
             }
+    }
+
+    private suspend fun observeLocalChanges() {
+        val queries = database.database
+        merge(
+            queries.historyQueries.countHistories().changes(),
+            queries.favoritesQueries.selectFavoriteFolders().changes(),
+            queries.readLaterQueries.countReadLaterItems().changes(),
+            queries.imageFavoritesQueries.countImageFavorites().changes(),
+            database.sources.changes
+                .drop(1)
+                .map { },
+            cookies.changes.drop(1).map { },
+            combine(settingsStore.settings, settingsStore.searchHistoryEntries) { _, _ ->
+                settingsStore.syncSnapshot()
+            }.distinctUntilChanged()
+                .drop(1)
+                .map { },
+        ).debounce(autoUploadDelayMillis.milliseconds).collect {
+            if (isAutoSyncEnabled && currentConfig() != null) {
+                // Downloading first pauses the observer while the remote snapshot is applied.
+                val upload = scope.launch { autoUpload() }
+                autoUploadJob = upload
+                upload.join()
+            }
+        }
     }
 
     fun stop() {

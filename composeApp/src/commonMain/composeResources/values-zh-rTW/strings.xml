@@ -1051,4 +1051,18 @@
   <string name="restore_window">還原視窗</string>
   <string name="close_window">關閉視窗</string>
   <string name="web_login_tab">網頁</string>
+  <string name="edit_home">編輯首頁</string>
+  <string name="home_covers">封面</string>
+  <string name="home_text_only">純文字</string>
+  <string name="home_hide">隱藏</string>
+  <string name="search_settings">搜尋設定</string>
+  <string name="no_matching_settings">沒有符合的設定</string>
+  <string name="settings_theme_keywords">深色 暗色 黑暗 夜間 淺色 亮色 跟隨系統</string>
+  <string name="settings_blur_keywords">透明 毛玻璃 玻璃 特效</string>
+  <string name="settings_reading_keywords">橫屏 豎屏 橫向 豎向 捲動 方向 條漫 翻頁</string>
+  <string name="settings_filter_keywords">護眼 藍光 暖色 亮度 夜間 濾鏡</string>
+  <string name="settings_preload_keywords">預讀 預取 預載</string>
+  <string name="settings_tap_keywords">手勢 熱區 點按區域</string>
+  <string name="settings_sync_keywords">雲端同步 帳號 帳戶 密碼 伺服器</string>
+  <string name="webdav_connection">WebDAV</string>
 </resources>

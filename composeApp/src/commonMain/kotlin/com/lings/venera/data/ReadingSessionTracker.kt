@@ -3,6 +3,7 @@ package com.lings.venera.data
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
@@ -23,7 +24,7 @@ data class ReadingDayDelta(
  * Not thread safe: the reader drives it from the UI thread.
  */
 class ReadingSessionTracker(
-    private val timeZone: () -> TimeZone = { TimeZone.currentSystemDefault() },
+    private val timeZone: () -> TimeZone = { TimeZoneContext.System.currentTimeZone() },
     private val idleTimeoutMillis: Long = READING_IDLE_TIMEOUT_MILLIS,
 ) {
     private var active = false

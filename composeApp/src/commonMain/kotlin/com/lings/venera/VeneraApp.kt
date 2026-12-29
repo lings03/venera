@@ -37,8 +37,8 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -79,9 +79,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.navigationevent.NavigationEvent
@@ -139,8 +136,10 @@ import com.lings.venera.ui.captureVeneraBackdrop
 import com.lings.venera.ui.components.AppConfirmDialog
 import com.lings.venera.ui.components.AppDialog
 import com.lings.venera.ui.components.AppFeedbackBottomPadding
+import com.lings.venera.ui.components.AppPasswordField
 import com.lings.venera.ui.components.AppUiHost
 import com.lings.venera.ui.components.LoadingState
+import com.lings.venera.ui.components.LocalSettingFocus
 import com.lings.venera.ui.components.MessageState
 import com.lings.venera.ui.components.SourceUiHost
 import com.lings.venera.ui.components.VeneraBrandMark
@@ -217,7 +216,6 @@ import top.yukonga.miuix.kmp.basic.NavigationRailValue
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.rememberNavigationRailState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -513,7 +511,7 @@ private fun LockedContent(
     var unlocked by remember(settings.authorizationRequired) { mutableStateOf(!settings.authorizationRequired) }
     var obscured by remember { mutableStateOf(false) }
     var backgrounded by remember { mutableStateOf(false) }
-    var pin by remember { mutableStateOf("") }
+    val pin = remember { TextFieldState() }
     var error by remember { mutableStateOf<String?>(null) }
     var authenticationAttempt by remember { mutableIntStateOf(0) }
     var authenticating by remember { mutableStateOf(false) }
@@ -530,7 +528,7 @@ private fun LockedContent(
             if (settings.authorizationRequired) {
                 backgrounded = true
                 unlocked = false
-                pin = ""
+                pin.clearText()
                 error = null
             }
         }
@@ -586,13 +584,13 @@ private fun LockedContent(
     }
 
     fun unlockWithPin() {
-        if (pin.length < 4) return
-        if (container.authStore.verifyPin(pin)) {
+        if (pin.text.length < 4) return
+        if (container.authStore.verifyPin(pin.text.toString())) {
             error = null
             unlocked = true
         } else {
             error = incorrectPin
-            pin = ""
+            pin.clearText()
         }
     }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -646,25 +644,18 @@ private fun LockedContent(
                             style = MiuixTheme.textStyles.title3,
                         )
                         if (container.authStore.hasPin) {
-                            TextField(
-                                value = pin,
-                                onValueChange = { value -> pin = value.filter(Char::isDigit).take(12) },
+                            AppPasswordField(
+                                state = pin,
                                 modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().padding(top = 20.dp),
                                 label = stringResource(Res.string.pin),
-                                singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
-                                keyboardOptions =
-                                    KeyboardOptions(
-                                        keyboardType = KeyboardType.NumberPassword,
-                                        imeAction = ImeAction.Done,
-                                    ),
-                                keyboardActions = KeyboardActions(onDone = { unlockWithPin() }),
+                                isPin = true,
+                                onDone = ::unlockWithPin,
                             )
                             TextButton(
                                 text = stringResource(Res.string.unlock),
                                 modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().padding(top = 12.dp),
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
-                                enabled = pin.length >= 4,
+                                enabled = pin.text.length >= 4,
                                 onClick = ::unlockWithPin,
                             )
                         }
@@ -1440,6 +1431,12 @@ private fun NavigationRoutePage(
             SettingsPage(container, navigate, onBack = back)
         }
 
+        is AppRoute.Setting -> {
+            CompositionLocalProvider(LocalSettingFocus provides route) {
+                NavigationRoutePage(container, route.page, back, navigate, openComic)
+            }
+        }
+
         AppRoute.Sources -> {
             SourcesPage(container, back, navigate)
         }
@@ -1862,10 +1859,12 @@ private fun DesktopNavigationRail(
                     NavigationRailValue.Collapsed
                 },
         )
+    val railScroll = rememberScrollState()
     WindowDragArea {
         Box(modifier = Modifier.fillMaxHeight()) {
             NavigationRail(
                 state = railState,
+                scrollState = railScroll,
                 color = railColor,
                 showDivider = false,
             ) {
@@ -1894,14 +1893,18 @@ private fun DesktopNavigationRail(
                 Spacer(modifier = Modifier.height(64.dp))
             }
 
-            VeneraBrandMark(
-                color = MiuixTheme.colorScheme.primary.copy(alpha = 0.72F),
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 24.dp, bottom = 24.dp)
-                        .size(32.dp),
-            )
+            // The mark floats over the reserved spacer. On a short window the
+            // spacer can scroll offscreen, leaving Settings underneath the mark.
+            if (railScroll.maxValue == 0) {
+                VeneraBrandMark(
+                    color = MiuixTheme.colorScheme.primary.copy(alpha = 0.72F),
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 24.dp, bottom = 24.dp)
+                            .size(32.dp),
+                )
+            }
         }
     }
 }
